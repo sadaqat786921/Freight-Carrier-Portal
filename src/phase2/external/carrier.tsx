@@ -2,16 +2,16 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Outlet, useLocation, useNavigate, useParams } from "react-router"
 import {
   AlertTriangle, BadgeCheck, Bell, Camera, Check, CheckCircle2, ChevronDown, Clock, FileText, Landmark, LogOut, MapPin,
-  Mic, MicOff, Package, PhoneCall, Award, Building2, Search, Smartphone, Pause, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Play, Plus, Send, Star, Truck, Upload, UserPlus, Wallet,
+  Mic, MicOff, MessageSquare, ShieldCheck, Package, PhoneCall, Award, Building2, Search, Smartphone, Pause, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Play, Plus, Send, Star, Truck, Upload, UserPlus, Wallet,
 } from "lucide-react"
 import Text from "@/components/ui/Text"
 import { notify as toast } from "@/components/ui/Toaster"
 import Logo from "@/components/common/Logo"
 import Button from "@/components/ui/Button"
-import { AIBox, Bar, Btn, Chips, DataTable, Field, Initials, KV, Modal, Panel, Row, Status, Td, Timeline, TwoLine, inputCls, useToast } from "@/phase2/ui"
+import { AIBox, Bar, Btn, Chips, DataTable, DetailShell, Field, Initials, KV, Modal, Panel, Row, SearchBox, Stat, Status, SubTitle, Td, Timeline, Toolbar, TwoLine, inputCls, useToast } from "@/phase2/ui"
 import { CodeCheck, MiniMap, UploadBox } from "@/phase2/external/shell"
 import { slug } from "@/phase2/data"
-import { FleetMap } from "@/phase2/map"
+import { FleetMap, LiveMap } from "@/phase2/map"
 import cn from "@/utils/cn"
 import {
   FEE, carrierStore, eur, feeOf, notify, now, updateJob, updatePayout, useCarrier,
@@ -21,16 +21,19 @@ import {
 const BASE = "/portal/carrier"
 const COMPANY = "Iberia Express Cargo"
 
-/* ============================== Live call (Call EXTRIA) ============================== */
-type Live = { topic: string; ref: string; started: number }
+/* ============================== Live call (EXTRIA or your own drivers) ============================== */
+type Live = { to: string; topic: string; ref: string; started: number }
 let live: Live | null = null
 const liveSubs = new Set<() => void>()
 const liveSub = (f: () => void) => { liveSubs.add(f); return () => { liveSubs.delete(f) } }
 const setLive = (l: Live | null) => { live = l; liveSubs.forEach((f) => f()) }
 const useLive = () => useSyncExternalStore(liveSub, () => live)
-/** Start a recorded call to the EXTRIA team. Carriers only ever call EXTRIA, never customers. */
-export const callExtria = (topic = "General question", ref = "") => setLive({ topic, ref, started: Date.now() })
+/** Start a recorded call to the EXTRIA team. */
+export const callExtria = (topic = "General question", ref = "") => setLive({ to: "EXTRIA", topic, ref, started: Date.now() })
+/** Start a recorded call to one of your own drivers. Carriers never call customers. */
+export const callDriver = (name: string, topic = "About a delivery", ref = "") => setLive({ to: name, topic, ref, started: Date.now() })
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+const isExtria = (c: Call) => c.who.includes("EXTRIA")
 
 function CallBar() {
   const c = useLive()
@@ -56,24 +59,29 @@ function CallBar() {
   if (!c) return null
   const secs = Math.floor((t - c.started) / 1000)
   const connected = secs >= 3
+  const toExtria = c.to === "EXTRIA"
+  const first = c.to.split(" ")[0]
   const end = () => {
     const id = "c" + Date.now()
     const call: Call = {
-      id, dir: connected ? "Outgoing" : "Missed", who: connected ? "Elena Ruiz · EXTRIA Operations" : "EXTRIA Support", topic: c.topic, ref: c.ref,
-      length: connected ? mmss(Math.max(secs, 1)) : "0:00", when: `Today ${now()}`,
-      summary: connected ? `You called EXTRIA about ${c.ref ? c.ref + ": " : ""}${c.topic.toLowerCase()}. The AI adds the full summary when the transcript is ready.` : "Nobody answered. EXTRIA will call you back.",
-      lines: connected ? [["System", "This call is recorded."], ["Elena", "Hello Lucía, Elena from EXTRIA. How can I help?"], ["You", c.topic + (c.ref ? ` (${c.ref})` : "")]] : [],
-      actions: connected ? [] : ["Wait for EXTRIA to call back"],
+      id, dir: connected ? "Outgoing" : "Missed",
+      who: toExtria ? (connected ? "Elena Ruiz · EXTRIA Operations" : "EXTRIA Support") : `${c.to} · your driver`,
+      topic: c.topic, ref: c.ref, length: connected ? mmss(Math.max(secs, 1)) : "0:00", when: `Today ${now()}`,
+      summary: connected
+        ? `You called ${toExtria ? "EXTRIA" : c.to} about ${c.ref ? c.ref + ": " : ""}${c.topic.toLowerCase()}. The AI adds the full summary when the transcript is ready.`
+        : toExtria ? "Nobody answered. EXTRIA will call you back." : `${c.to} did not answer. They see a missed call in the driver app.`,
+      lines: connected ? [["System", "This call is recorded."], toExtria ? ["Elena", "Hello Lucía, Elena from EXTRIA. How can I help?"] : [first, "Hello Lucía, I’m on the road. Go ahead."], ["You", c.topic + (c.ref ? ` (${c.ref})` : "")]] : [],
+      actions: connected ? [] : [toExtria ? "Wait for EXTRIA to call back" : `Try ${first} again or send a message in the Transport Room`],
     }
     carrierStore.set((s) => ({ ...s, calls: [call, ...s.calls] }))
     setLive(null); setMuted(false); setHeld(false); setSaved(id)
   }
   return (
-    <div className="fixed bottom-6 left-1/2 z-50 flex w-[600px] -translate-x-1/2 items-center gap-4 rounded-2xl bg-[#0B1020] px-5 py-3 text-white shadow-2xl">
-      <div className="grid size-10 place-items-center rounded-full bg-brand"><Phone size={17} /></div>
+    <div className="fixed bottom-6 left-1/2 z-50 flex w-[620px] -translate-x-1/2 items-center gap-4 rounded-2xl bg-[#0B1020] px-5 py-3 text-white shadow-2xl">
+      {toExtria ? <div className="grid size-10 place-items-center rounded-full bg-brand"><Phone size={17} /></div> : <Initials name={c.to} square={false} size={40} />}
       <div className="min-w-0 flex-1">
-        <Text className="truncate text-sm font-bold">EXTRIA team · {c.topic}{c.ref ? ` · ${c.ref}` : ""}</Text>
-        <Text className="text-xs text-shade-9ca3af">{connected ? (held ? "On hold" : `On call · ${mmss(secs)}`) : "Calling EXTRIA…"} · <span className="text-danger">● This call is recorded</span></Text>
+        <Text className="truncate text-sm font-bold">{toExtria ? "EXTRIA team" : `${c.to} · your driver`} · {c.topic}{c.ref ? ` · ${c.ref}` : ""}</Text>
+        <Text className="text-xs text-shade-9ca3af">{connected ? (held ? "On hold" : `On call · ${mmss(secs)}`) : `Calling ${toExtria ? "EXTRIA" : first}…`} · <span className="text-danger">● This call is recorded</span></Text>
       </div>
       <button aria-label={muted ? "Unmute" : "Mute"} onClick={() => setMuted(!muted)} className={muted ? "grid size-10 place-items-center rounded-full bg-white text-[#0B1020]" : "grid size-10 place-items-center rounded-full bg-white/10"}>{muted ? <MicOff size={17} /> : <Mic size={17} />}</button>
       <button aria-label={held ? "Resume" : "Hold"} disabled={!connected} onClick={() => setHeld(!held)} className={held ? "grid size-10 place-items-center rounded-full bg-white text-[#0B1020]" : "grid size-10 place-items-center rounded-full bg-white/10 disabled:opacity-40"}>{held ? <Play size={17} /> : <Pause size={17} />}</button>
@@ -534,35 +542,46 @@ export function CarrierSignup() {
 }
 
 /* ============================== Live tracking (all your vans on the road) ============================== */
+const trackOf = (j: Job) => (j.problem ? "problem" : j.risk ? "delay" : j.status === "Delivered" ? "done" : j.status === "Assigned" ? "waiting" : "ok") as "problem" | "delay" | "done" | "waiting" | "ok"
+const statusOf = (j: Job) => (j.problem ? "Problem" : j.risk ? "At Risk" : j.status === "On the Road" || j.status === "Picked Up" ? "On Time" : j.status)
+
 export function CarrierTracking() {
   const go = useNavigate()
   const s = useCarrier()
   const live = s.jobs.filter((j) => ["Assigned", "Picked Up", "On the Road"].includes(j.status))
-  const stateOf = (j: Job) => (j.problem ? "problem" : j.risk ? "delay" : "ok") as "problem" | "delay" | "ok"
   const POS: [number, number][] = [[585, 345], [150, 495], [745, 228], [330, 400], [820, 175]]
   return (
     <PortalPage title="Live tracking" sub="All your vans on a delivery right now. Positions come from the driver app. Click a van to open its delivery.">
+      <div className="grid grid-cols-4 gap-4">
+        <Stat label="On a delivery" value={live.length} sub="Vans with a job now" />
+        <Stat label="On time" value={live.filter((j) => !j.risk && !j.problem).length} sub="No delay expected" subColor="var(--color-success)" />
+        <Stat label="At risk" value={live.filter((j) => j.risk).length} sub="Running late" subColor="#D97706" />
+        <Stat label="Problems" value={live.filter((j) => j.problem).length} sub="EXTRIA is helping" subColor="var(--color-danger)" />
+      </div>
       <div className="grid grid-cols-3 gap-5">
         <div className="col-span-2">
-          <FleetMap height={560} onOpen={(id) => go(`${BASE}/jobs/${id}`)}
+          <FleetMap height={540} onOpen={(id) => go(`${BASE}/jobs/${id}`)}
             items={live.map((j, i) => ({
-              id: j.id, ref: j.ref, state: stateOf(j), pos: POS[i] || [500, 300],
-              label: `${j.van} · ${j.problem ? "Stopped" : j.status === "Assigned" ? "Waiting for pickup" : "ETA " + j.eta.replace(/^(Today|Tomorrow) /, "")}`,
+              id: j.id, ref: j.ref, state: (j.problem ? "problem" : j.risk ? "delay" : "ok") as "problem" | "delay" | "ok", pos: POS[i] || [500, 300],
+              label: `${j.ref} · ${j.problem ? "Stopped" : j.status === "Assigned" ? "Pickup " + j.pickup.replace(/^(Today|Tomorrow) /, "") : "ETA " + j.eta.replace(/^(Today|Tomorrow) /, "")}`,
             }))} />
         </div>
         <div className="flex flex-col gap-3">
           {live.length === 0 && <Panel><Text className="text-sm text-muted">No vans on a delivery right now.</Text></Panel>}
           {live.map((j) => (
-            <button key={j.id} onClick={() => go(`${BASE}/jobs/${j.id}`)} className="rounded-2xl border border-border bg-white p-4 text-left transition hover:border-brand">
-              <div className="flex items-center justify-between gap-2">
-                <Text className="font-bold text-heading">{j.ref}</Text>
-                <Status value={j.problem ? "Problem" : j.risk ? "At Risk" : j.status} />
+            <div key={j.id} className="rounded-2xl bg-white p-4 preserve-2">
+              <button onClick={() => go(`${BASE}/jobs/${j.id}`)} className="w-full text-left">
+                <div className="flex items-center justify-between gap-2"><Text className="font-bold text-heading">{j.ref}</Text><Status value={statusOf(j)} /></div>
+                <Text className="mt-1 text-sm text-body">{j.from.split(",")[0]} → {j.to.split(",")[0]}</Text>
+                <Text className="mt-0.5 text-xs text-muted">Van {j.van} · {j.driver || "No driver yet"} · {j.status === "Assigned" ? `Pickup ${j.pickup}` : `Arriving ${j.eta}`}</Text>
+                {(j.problem || j.risk) && <Text className={cn("mt-2 text-xs font-semibold", j.problem ? "text-danger" : "text-shade-d97706")}>{j.problem || j.risk}</Text>}
+                <div className="mt-3"><Bar value={Math.round(j.progress * 100)} color={j.problem ? "var(--color-danger)" : j.risk ? "var(--color-warning)" : "var(--color-brand)"} /></div>
+              </button>
+              <div className="mt-3 flex gap-2">
+                {j.driver && <Btn kind="outline" icon={<Phone size={14} />} onClick={() => callDriver(j.driver, "About this delivery", j.ref)}>Call {j.driver.split(" ")[0]}</Btn>}
+                <Btn kind="soft" onClick={() => go(`${BASE}/jobs/${j.id}`)}>Open</Btn>
               </div>
-              <Text className="mt-1 text-sm text-body">{j.from.split(",")[0]} → {j.to.split(",")[0]}</Text>
-              <Text className="mt-0.5 text-xs text-muted">Van {j.van} · {j.driver || "No driver yet"} · {j.status === "Assigned" ? `Pickup ${j.pickup}` : `Arriving ${j.eta}`}</Text>
-              {(j.problem || j.risk) && <Text className={cn("mt-2 text-xs font-semibold", j.problem ? "text-danger" : "text-shade-d97706")}>{j.problem || j.risk}</Text>}
-              <div className="mt-3"><Bar value={Math.round(j.progress * 100)} color={j.problem ? "var(--color-danger)" : j.risk ? "var(--color-warning)" : "var(--color-brand)"} /></div>
-            </button>
+            </div>
           ))}
         </div>
       </div>
@@ -577,21 +596,21 @@ export function CarrierHome() {
   const go = useNavigate()
   const s = useCarrier()
   const [tab, setTab] = useState<"In progress" | "Delivered">("In progress")
+  const [q, setQ] = useState("")
   const offers = s.jobs.filter((j) => j.status === "Offer")
   const running = s.jobs.filter((j) => j.status !== "Offer" && j.status !== "Delivered")
   const done = s.jobs.filter((j) => j.status === "Delivered")
   const toChoose = s.payouts.filter((p) => p.status === "Choose how to be paid" || p.status === "Upload your invoice")
   const owed = s.payouts.filter((p) => !["Paid", "Paid Early", "Delivery running"].includes(p.status)).reduce((a, p) => a + p.amount, 0)
+  const list = (tab === "Delivered" ? done : running).filter((a) => !q.trim() || [a.ref, a.from, a.to, a.customer, a.driver, a.van].join(" ").toLowerCase().includes(q.trim().toLowerCase()))
+  const attention = running.filter((r) => r.risk || r.problem).length
   return (
-    <PortalPage title="Jobs" sub="New offers matched to your vans, and your deliveries.">
+    <PortalPage title="Jobs" sub="New offers matched to your vans, and your deliveries." right={<Btn kind="outline" icon={<MapPin size={14} />} onClick={() => go(`${BASE}/tracking`)}>Live Tracking</Btn>}>
       <div className="grid grid-cols-4 gap-4">
-        {[["New offers", offers.length, "Reply before they expire", "#offers"], ["On the road", running.length, running.some((r) => r.risk || r.problem) ? "1 needs attention" : "All on time", "#run"], ["Choose how to be paid", toChoose.length, "After delivery", `${BASE}/payments`], ["Money owed to you", eur(owed), "See Payments", `${BASE}/payments`]].map(([k, v, sub, to]) => (
-          <button key={k as string} onClick={() => (String(to).startsWith("#") ? document.getElementById(String(to).slice(1))?.scrollIntoView({ behavior: "smooth" }) : go(String(to)))} className="rounded-2xl bg-white p-5 text-left preserve-2 hover:ring-2 hover:ring-brand/30">
-            <Text className="text-sm font-medium text-muted">{k}</Text>
-            <Text className="mt-2 text-3xl font-bold text-heading">{v}</Text>
-            <Text className={cn("mt-1 text-xs font-semibold", k === "Choose how to be paid" && toChoose.length ? "text-shade-d97706" : "text-muted")}>{sub}</Text>
-          </button>
-        ))}
+        <Stat label="New offers" value={offers.length} sub="Reply before they expire" pill={offers.length ? "New" : undefined} onClick={() => document.getElementById("offers")?.scrollIntoView({ behavior: "smooth" })} />
+        <Stat label="On the road" value={running.length} sub={attention ? `${attention} needs attention` : "All on time"} subColor={attention ? "#D97706" : "var(--color-success)"} onClick={() => go(`${BASE}/tracking`)} />
+        <Stat label="Choose how to be paid" value={toChoose.length} sub="After delivery" subColor={toChoose.length ? "#D97706" : undefined} onClick={() => go(`${BASE}/payments`)} />
+        <Stat label="Money owed to you" value={eur(owed)} sub="See Payments" onClick={() => go(`${BASE}/payments`)} />
       </div>
       {toChoose.length > 0 && (
         <div className="flex items-center gap-3 rounded-2xl border border-shade-fde68a bg-warning-bg px-5 py-3">
@@ -620,40 +639,64 @@ export function CarrierHome() {
           ))}
         </div>
       </Panel></div>
-      <div id="run" className="flex flex-col gap-3">
-        <Chips options={["In progress", "Delivered"] as const} value={tab} onChange={setTab} />
-        <DataTable head={["Reference", "Route", "Customer", "Driver", "Van", tab === "Delivered" ? "Delivered" : "Arrival", "Status"]} isEmpty={(tab === "Delivered" ? done : running).length === 0} empty="Nothing here yet.">
-          {(tab === "Delivered" ? done : running).map((a) => (
-            <Row key={a.id} onClick={() => go(`${BASE}/jobs/${a.id}`)}>
-              <Td className="font-bold text-heading">{a.ref}</Td><Td>{a.from.split(",")[0]} → {a.to.split(",")[0]}</Td><Td>{a.customer}</Td>
-              <Td>{a.driver || <span className="font-semibold text-shade-d97706">Add a driver</span>}</Td><Td>{a.van || "—"}</Td><Td>{a.eta}</Td>
-              <Td><Status value={a.problem ? "Problem" : a.risk ? "At Risk" : a.status} /></Td>
-            </Row>
-          ))}
-        </DataTable>
-      </div>
+      <Toolbar>
+        <Chips options={["In progress", "Delivered"] as const} value={tab} onChange={setTab} counts={{ "In progress": running.length, Delivered: done.length }} />
+        <SearchBox value={q} onChange={setQ} placeholder="Search by reference, city, customer, driver or van" />
+      </Toolbar>
+      <DataTable head={["Reference", "Route", "Customer", "Driver", "Van", tab === "Delivered" ? "Delivered" : "Arrival", "Status"]} isEmpty={list.length === 0} empty="Nothing here.">
+        {list.map((a) => (
+          <Row key={a.id} onClick={() => go(`${BASE}/jobs/${a.id}`)}>
+            <Td className="font-bold text-heading">{a.ref}</Td><Td>{a.from.split(",")[0]} → {a.to.split(",")[0]}</Td><Td>{a.customer}</Td>
+            <Td>{a.driver || <span className="font-semibold text-shade-d97706">Add a driver</span>}</Td><Td>{a.van || "—"}</Td><Td>{a.eta}</Td>
+            <Td><Status value={statusOf(a)} /></Td>
+          </Row>
+        ))}
+      </DataTable>
     </PortalPage>
   )
 }
 
-/* ============================== One job ============================== */
+/* ============================== One job (same page layout as the admin delivery page) ============================== */
 function SiteCard({ title, site }: { title: string; site: Site }) {
   return (
-    <div className="rounded-xl border border-border p-4">
+    <div className="rounded-2xl border border-border p-5">
       <Text className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted"><MapPin size={13} /> {title}</Text>
-      <Text className="mt-1 font-bold text-heading">{site.name}</Text>
-      <div className="mt-2 flex flex-col gap-1 text-sm text-body">
-        <span><b>Goods entrance:</b> {site.entrance}</span><span><b>Check-in:</b> {site.checkin}</span><span><b>Hours:</b> {site.hours}</span><span><b>Safety:</b> {site.safety}</span>
+      <Text className="mt-1 text-lg font-bold text-heading">{site.name}</Text>
+      <div className="mt-3"><KV cols={1} items={[["Goods entrance", site.entrance], ["Check-in", site.checkin], ["Opening hours", site.hours], ["Safety", site.safety]]} /></div>
+    </div>
+  )
+}
+
+function JobHeader({ j }: { j: Job }) {
+  return (
+    <div className="flex items-center gap-5">
+      <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-brand-light text-brand"><Truck size={28} /></div>
+      <div className="flex-1">
+        <Text as="h2" className="text-xl font-bold text-heading">{j.from} → {j.to}</Text>
+        <Text className="mt-1 text-sm text-muted">{j.customer} · {j.goods}</Text>
+        <span className="mt-2 inline-block rounded-full bg-neutral-bg px-2.5 py-0.5 text-xs font-semibold text-body">{j.category} · needs {j.needs}</span>
       </div>
+      {[[eur(j.price), "You get paid"], [j.pickup.replace(/^(Today|Tomorrow) /, (m) => m), "Pickup"], [j.deliverBy, "Deliver by"]].map(([v, k]) => (
+        <div key={k} className="rounded-xl bg-shade-eff6ff px-5 py-3 text-center">
+          <Text className="text-lg font-extrabold text-brand">{v}</Text>
+          <Text className="text-xs font-semibold text-muted">{k}</Text>
+        </div>
+      ))}
     </div>
   )
 }
 
 export function CarrierJob() {
   const { id } = useParams()
+  return <JobPage key={id} />
+}
+
+function JobPage() {
+  const { id } = useParams()
   const go = useNavigate()
   const s = useCarrier()
   const j = s.jobs.find((x) => x.id === id)
+  const [tab, setTab] = useState("overview")
   const [van, setVan] = useState("")
   const [driver, setDriver] = useState("")
   const [decline, setDecline] = useState(false)
@@ -668,7 +711,7 @@ export function CarrierJob() {
   const roomEnd = useRef<HTMLDivElement>(null)
   if (!j) return <PortalPage title="Job not found"><Btn className="w-fit" onClick={() => go(BASE)}>Back to Jobs</Btn></PortalPage>
   const payout = s.payouts.find((p) => p.jobId === j.id)
-  const vanOk = (v: (typeof s.vans)[number]) => v.papers !== "Expired" && v.papers !== "Checking" && v.status !== "Maintenance"
+  const vanOk = (v: (typeof s.vans)[number]) => v.papers !== "Expired" && v.papers !== "Checking" && v.status !== "Maintenance" && v.status !== "Not available today"
   const steps = ["Assigned", "Picked Up", "On the Road", "Delivered"]
   const at = steps.indexOf(j.status)
   const sendMsg = () => {
@@ -680,45 +723,74 @@ export function CarrierJob() {
 
   /* ----- Offer: accept with van & driver, or decline ----- */
   if (j.status === "Offer") {
+    const chosenVan = s.vans.find((v) => v.plate === van)
     return (
-      <PortalPage title={`${j.from} → ${j.to}`} sub={`${j.ref} · ${j.customer} · ${j.goods}`}
-        right={<><Btn kind="outline" onClick={() => go(BASE)}>← Jobs</Btn><Btn kind="outline" onClick={() => setDecline(true)}>Decline</Btn></>}>
-        <div className="flex items-center gap-2 rounded-xl bg-warning-bg px-4 py-2.5 text-sm font-semibold text-shade-92400e"><Clock size={15} /> This offer expires in {j.expires} minutes. After that it goes to the next carrier.</div>
-        <div className="grid grid-cols-3 gap-5">
-          <div className="col-span-2 flex flex-col gap-5">
-            <Panel title="Accept: choose the van and the driver">
-              <div className="flex flex-col gap-4">
-                <Field label={`Van (this job needs: ${j.needs})`}>
-                  <select value={van} onChange={(e) => setVan(e.target.value)} className={inputCls}>
-                    <option value="">Choose a van…</option>
-                    {s.vans.map((v) => <option key={v.plate} value={v.plate} disabled={!vanOk(v)}>{v.plate} · {v.type} · {v.capacity} · {vanOk(v) ? v.status : `papers ${v.papers.toLowerCase()}`}</option>)}
-                  </select>
-                </Field>
-                {van && s.vans.find((v) => v.plate === van)?.type !== j.needs && <Text className="-mt-2 text-xs font-semibold text-shade-d97706">This van is not a {j.needs}. EXTRIA may ask you to change it.</Text>}
-                <Field label="Driver">
-                  <select value={driver} onChange={(e) => setDriver(e.target.value)} className={inputCls}>
-                    <option value="">Add later</option>
-                    {s.drivers.map((d) => <option key={d.name} value={d.name} disabled={d.account !== "Active"}>{d.name} · {d.language} · {d.account === "Active" ? d.status : "has not finished the ID check"}</option>)}
-                  </select>
-                </Field>
-                <Text className="text-xs text-muted">You can add or change the driver until pickup. The EXTRIA team can also add the driver for you.</Text>
-                <Btn className="w-fit" icon={<Check size={14} />} disabled={!van} onClick={() => {
-                  updateJob(j.id, { status: "Assigned", van, driver, progress: 0.03, eta: j.deliverBy, expires: undefined, cmr: [["Sender (customer)", "Waiting"], ["Carrier (you)", "Waiting"], ["Receiver", "At delivery"]],
-                    room: [{ who: "AI Helper", text: `Job confirmed with van ${van}${driver ? ` and ${driver}` : ""}. The customer and EXTRIA are in this room.`, time: now() }] },
-                    `You accepted the job with van ${van}${driver ? ` and ${driver}` : ""}`)
-                  carrierStore.set((x) => ({ ...x, payouts: [...x.payouts, { id: "p" + Date.now(), jobId: j.id, ref: j.ref, customer: j.customer, amount: j.price, terms: "30 days", due: "After delivery", customerPaid: false, choice: "Not chosen", fee: FEE, status: "Delivery running", invoice: false, proof: false, history: [] }] }))
-                  show(driver ? `Job accepted. ${driver} gets the job in the driver app.` : "Job accepted. Add the driver before pickup.")
-                }}>Accept Job</Btn>
+      <DetailShell backLabel="Jobs" onBack={() => go(BASE)} crumb={j.ref} status={<Status value="New offer" />}
+        tabs={[["overview", "Accept the Job"], ["sites", "Pickup & Drop-off"], ["documents", "Documents"]]} tab={tab} setTab={setTab}
+        actions={<>
+          <Btn kind="outline" icon={<Phone size={14} />} onClick={() => callExtria("Question about a job offer", j.ref)}>Call EXTRIA</Btn>
+          <Btn kind="danger" onClick={() => setDecline(true)}>Decline</Btn>
+        </>}
+        header={<JobHeader j={j} />}>
+        {tab === "overview" && (
+          <div className="flex flex-col gap-5">
+            <div className="flex items-center gap-2 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold text-shade-92400e"><Clock size={15} /> This offer expires in {j.expires} minutes. After that it goes to the next carrier.</div>
+            <div className="grid grid-cols-2 gap-5">
+              <div>
+                <SubTitle>1. Choose the van</SubTitle>
+                <Text className="mb-3 text-xs text-muted">This job needs a {j.needs}. Vans with papers being checked or not available can’t be chosen.</Text>
+                <div className="flex flex-col gap-2">
+                  {s.vans.map((v) => {
+                    const ok = vanOk(v)
+                    return (
+                      <label key={v.plate} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border p-3", !ok && "cursor-not-allowed opacity-50", van === v.plate ? "border-brand bg-shade-f8faff" : "border-border")}>
+                        <input type="radio" name="van" disabled={!ok} checked={van === v.plate} onChange={() => setVan(v.plate)} />
+                        <div className="grid size-9 place-items-center rounded-lg bg-brand-light text-brand"><Truck size={17} /></div>
+                        <div className="flex-1"><Text className="text-sm font-bold text-heading">{v.plate}</Text><Text className="text-xs text-muted">{v.type} · {v.capacity}</Text></div>
+                        <Status value={ok ? (v.type === j.needs ? "Good match" : v.status) : v.papers !== "Valid" && v.papers !== "Expiring Soon" ? v.papers : v.status} />
+                      </label>
+                    )
+                  })}
+                </div>
+                {chosenVan && chosenVan.type !== j.needs && <Text className="mt-2 text-xs font-semibold text-shade-d97706">This van is not a {j.needs}. EXTRIA may ask you to change it.</Text>}
               </div>
-            </Panel>
-            <div className="grid grid-cols-2 gap-4"><SiteCard title="Pickup" site={j.pickupSite} /><SiteCard title="Drop-off" site={j.dropSite} /></div>
+              <div>
+                <SubTitle>2. Choose the driver (or add later)</SubTitle>
+                <Text className="mb-3 text-xs text-muted">Only drivers who finished the ID check in the driver app can be chosen. You can add or change the driver until pickup.</Text>
+                <div className="flex flex-col gap-2">
+                  {s.drivers.map((d) => {
+                    const ok = d.account === "Active"
+                    return (
+                      <label key={d.name} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border p-3", !ok && "cursor-not-allowed opacity-50", driver === d.name ? "border-brand bg-shade-f8faff" : "border-border")}>
+                        <input type="radio" name="driver" disabled={!ok} checked={driver === d.name} onChange={() => setDriver(d.name)} />
+                        <Initials name={d.name} square={false} size={36} />
+                        <div className="flex-1"><Text className="text-sm font-bold text-heading">{d.name}</Text><Text className="text-xs text-muted">{d.language} · {d.trips} trips</Text></div>
+                        <Status value={ok ? d.status : d.account} />
+                      </label>
+                    )
+                  })}
+                  <label className={cn("flex cursor-pointer items-center gap-3 rounded-xl border p-3", driver === "" ? "border-brand bg-shade-f8faff" : "border-border")}>
+                    <input type="radio" name="driver" checked={driver === ""} onChange={() => setDriver("")} />
+                    <Text className="text-sm font-semibold text-body">Add the driver later</Text>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl border border-border p-5">
+              <TwoLine top={van ? `Van ${van}${driver ? ` · ${driver}` : " · driver added later"}` : "Choose a van to accept"} bottom={`You get paid ${eur(j.price)} · pickup ${j.pickup}`} />
+              <Btn icon={<Check size={14} />} disabled={!van} onClick={() => {
+                updateJob(j.id, { status: "Assigned", van, driver, progress: 0.03, eta: j.deliverBy, expires: undefined, cmr: [["Sender (customer)", "Waiting"], ["Carrier (you)", "Waiting"], ["Receiver", "At delivery"]],
+                  room: [{ who: "AI Helper", text: `Job confirmed with van ${van}${driver ? ` and ${driver}` : ""}. The customer and EXTRIA are in this room.`, time: now() }] },
+                  `You accepted the job with van ${van}${driver ? ` and ${driver}` : ""}`)
+                carrierStore.set((x) => ({ ...x, payouts: [...x.payouts, { id: "p" + Date.now(), jobId: j.id, ref: j.ref, customer: j.customer, amount: j.price, terms: "30 days", due: "After delivery", customerPaid: false, choice: "Not chosen", fee: FEE, status: "Delivery running", invoice: false, proof: false, history: [] }] }))
+                setTab("overview")
+                show(driver ? `Job accepted. ${driver} gets the job in the driver app.` : "Job accepted. Add the driver before pickup.")
+              }}>Accept Job</Btn>
+            </div>
           </div>
-          <div className="flex flex-col gap-4">
-            <Panel title="Job details"><KV cols={1} items={[["Pickup", j.pickup], ["Deliver by", j.deliverBy], ["Goods", j.goods], ["Type", j.category], ["You get paid", eur(j.price)]]} /></Panel>
-            <AIBox title="Documents the driver must carry">{j.docs.join(" · ")}. They are already checked by EXTRIA and will be in the driver’s app.</AIBox>
-            <Btn kind="ghost" className="px-0" icon={<Phone size={14} />} onClick={() => callExtria("Question about a job offer", j.ref)}>Question? Call EXTRIA</Btn>
-          </div>
-        </div>
+        )}
+        {tab === "sites" && <div className="grid grid-cols-2 gap-5"><SiteCard title="Pickup" site={j.pickupSite} /><SiteCard title="Drop-off" site={j.dropSite} /></div>}
+        {tab === "documents" && <AIBox title="Documents the driver must carry">{j.docs.join(" · ")}. They are already checked by EXTRIA and will be in the driver’s app.</AIBox>}
         {decline && (
           <Modal title="Decline this job" sub="Tell us why, so we send you better offers." onClose={() => setDecline(false)}
             footer={<><Btn kind="outline" onClick={() => setDecline(false)}>Cancel</Btn><Btn kind="danger" disabled={!reason} onClick={() => { carrierStore.set((x) => ({ ...x, jobs: x.jobs.filter((y) => y.id !== j.id) })); go(BASE) }}>Decline Job</Btn></>}>
@@ -729,100 +801,158 @@ export function CarrierJob() {
           </Modal>
         )}
         {toast}
-      </PortalPage>
+      </DetailShell>
     )
   }
 
   /* ----- Accepted job: running or delivered ----- */
   const delivered = j.status === "Delivered"
+  const etaShort = j.problem ? "Stopped" : delivered ? "Delivered" : j.status === "Assigned" ? "Pickup " + j.pickup.replace(/^(Today|Tomorrow) /, "") : j.eta.replace(/^(Today|Tomorrow) /, "")
+  const driverPanel = (
+    <Panel title="Driver" className="border border-border shadow-none!">
+      {j.driver ? (
+        <>
+          <div className="flex items-center gap-3">
+            <Initials name={j.driver} square={false} size={48} />
+            <div className="flex-1">
+              <button className="text-left font-bold text-heading hover:text-brand" onClick={() => go(`${BASE}/fleet/driver/${slug(j.driver)}`)}>{j.driver}</button>
+              <Text className="text-xs text-muted">Van {j.van} · {delivered ? "Did this trip" : j.status === "Assigned" ? "Has the job in the driver app" : "Sharing location"}</Text>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Btn kind="outline" icon={<Phone size={14} />} onClick={() => callDriver(j.driver, "About this delivery", j.ref)}>Call</Btn>
+            <Btn kind="outline" icon={<MessageSquare size={14} />} onClick={() => setTab("room")}>Message</Btn>
+          </div>
+          {j.status === "Assigned" && <Btn kind="ghost" className="mt-2 w-full justify-center" onClick={() => { setDriver(j.driver); setVan(j.van); setAddDriver(true) }}>Change Driver or Van</Btn>}
+        </>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <Text className="text-sm text-muted">No driver yet. Pickup is {j.pickup}.</Text>
+          <Btn icon={<UserPlus size={14} />} onClick={() => { setDriver(""); setVan(j.van); setAddDriver(true) }}>Add Driver</Btn>
+        </div>
+      )}
+    </Panel>
+  )
   return (
-    <PortalPage title={`${j.from} → ${j.to}`} sub={`${j.ref} · ${j.customer} · ${j.goods}`}
-      right={<>
-        <Btn kind="outline" onClick={() => go(BASE)}>← Jobs</Btn>
+    <DetailShell backLabel="Jobs" onBack={() => go(BASE)} crumb={j.ref} status={<Status value={statusOf(j)} />}
+      tabs={[["overview", "Overview"], ["tracking", "Live Tracking"], ["room", `Transport Room (${j.room.length})`], ["sites", "Pickup & Drop-off"], ["documents", "Documents"], ["history", "History"]]}
+      tab={tab} setTab={setTab}
+      actions={<>
         <Btn kind="outline" icon={<Phone size={14} />} onClick={() => callExtria("About this job", j.ref)}>Call EXTRIA</Btn>
         {!delivered && <Btn kind="danger" icon={<AlertTriangle size={14} />} onClick={() => setProblem(true)}>Report a Problem</Btn>}
         {delivered && <Btn kind="outline" onClick={() => setExtra(true)}>Ask for an Extra</Btn>}
-      </>}>
-      <div className="grid grid-cols-4 gap-2">
-        {steps.map((st, i) => (
-          <div key={st}><div className={cn("h-1.5 rounded-full", i < at || delivered ? "bg-success" : i === at ? "bg-brand" : "bg-neutral-bg")} /><Text className={cn("mt-1.5 text-xs font-semibold", i <= at ? "text-heading" : "text-shade-9ca3af")}>{st}</Text></div>
-        ))}
-      </div>
-      {j.problem && <div className="flex items-center gap-2 rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger"><AlertTriangle size={16} /><span><b>Problem reported:</b> {j.problem}. EXTRIA is arranging help and will call you.</span></div>}
-      <div className="grid grid-cols-3 gap-5">
-        <div className="col-span-2 flex flex-col gap-5">
-          {!delivered ? (
-            <div className="overflow-hidden rounded-2xl bg-white preserve-2">
-              <MiniMap progress={j.progress} problem={!!j.problem} h={220} />
-              <div className="flex items-center justify-between p-5">
-                <TwoLine top={j.status === "Assigned" ? `Pickup ${j.pickup}` : j.risk ? `Arriving ${j.eta} · ${j.risk}` : `Arriving ${j.eta}`} bottom={`Van ${j.van || "—"} · ${j.driver ? `${j.driver} · live GPS` : "No driver yet"} · updates come from the driver app`} />
-                <Status value={j.problem ? "Problem" : j.risk ? "At Risk" : j.status} />
-              </div>
-            </div>
-          ) : (
-            <Panel title="Proof of delivery">
-              <div className="flex items-center gap-4">
-                <div className="flex gap-2">{Array.from({ length: j.pod?.photos || 0 }, (_, i) => <button key={i} onClick={() => show(`Photo ${i + 1} opened`)} className="grid size-16 place-items-center rounded-lg bg-neutral-bg text-muted hover:ring-2 hover:ring-brand"><Camera size={18} /></button>)}</div>
-                <KV cols={2} items={[["Signed by", j.pod?.signedBy || "—"], ["Delivered", j.pod?.time || "—"], ["Driver", j.driver], ["Van", j.van]]} />
-              </div>
-            </Panel>
-          )}
-          <Panel title="Transport Room" right={<Text className="text-xs text-muted">You, your driver, the customer and EXTRIA. Phone numbers stay hidden.</Text>}>
-            <div className="flex max-h-72 flex-col overflow-auto">
-              {j.room.length === 0 && <Text className="py-3 text-sm text-muted">No messages yet.</Text>}
-              {j.room.map((m, i) => (
-                <div key={i} className="border-b border-neutral-bg py-2.5 last:border-0"><Text className="text-xs font-bold text-muted">{m.who} · {m.time}</Text><Text className="mt-0.5 text-sm text-body">{m.text}</Text></div>
+      </>}
+      header={<JobHeader j={j} />}>
+      {j.problem && <div className="mb-5 flex items-center gap-2 rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger"><AlertTriangle size={16} /><span><b>Problem reported:</b> {j.problem}. EXTRIA is arranging help and will call you.</span></div>}
+
+      {tab === "overview" && (
+        <div className="grid grid-cols-3 gap-5">
+          <div className="col-span-2 flex flex-col gap-5">
+            <div className="grid grid-cols-4 gap-2">
+              {steps.map((st, i) => (
+                <div key={st}><div className={cn("h-1.5 rounded-full", i < at || delivered ? "bg-success" : i === at ? "bg-brand" : "bg-neutral-bg")} /><Text className={cn("mt-1.5 text-xs font-semibold", i <= at ? "text-heading" : "text-shade-9ca3af")}>{st}</Text></div>
               ))}
-              <div ref={roomEnd} />
             </div>
-            {!delivered && (
-              <div className="mt-3 flex gap-2">
-                <input className={inputCls} value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sendMsg()} placeholder="Write a message… (translated for everyone)" />
-                <Btn icon={<Send size={14} />} disabled={!msg.trim()} onClick={sendMsg}>Send</Btn>
-              </div>
-            )}
-          </Panel>
-          <div className="grid grid-cols-2 gap-4"><SiteCard title="Pickup" site={j.pickupSite} /><SiteCard title="Drop-off" site={j.dropSite} /></div>
-        </div>
-        <div className="flex flex-col gap-4">
-          <Panel title="Driver and van">
-            {j.driver ? (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center gap-3"><Initials name={j.driver} square={false} size={40} /><TwoLine top={j.driver} bottom={delivered ? "Did this trip" : j.status === "Assigned" ? "Has the job in the driver app" : "Sharing location"} /></div>
-                <Text className="text-sm text-body">Van <b>{j.van}</b></Text>
-                {j.status === "Assigned" && <Btn kind="outline" onClick={() => { setDriver(j.driver); setVan(j.van); setAddDriver(true) }}>Change Driver or Van</Btn>}
+            {!delivered ? (
+              <div className="overflow-hidden rounded-2xl border border-border">
+                <Button className="block w-full" onClick={() => setTab("tracking")} title="Open live tracking"><LiveMap compact height={220} state={trackOf(j)} progress={j.progress} /></Button>
+                <div className="flex items-center justify-between p-4">
+                  <TwoLine top={j.status === "Assigned" ? `Pickup ${j.pickup}` : j.risk ? `Arriving ${j.eta} · ${j.risk}` : `Arriving ${j.eta}`} bottom={`Live GPS · van ${j.van || "—"} · ${j.driver ? "updated 1 min ago" : "no driver yet"}`} />
+                  <Btn kind="soft" onClick={() => setTab("tracking")}>Open Live Tracking</Btn>
+                </div>
               </div>
             ) : (
-              <div className="flex flex-col gap-3">
-                <Text className="text-sm text-muted">No driver yet. Pickup is {j.pickup}.</Text>
-                <Btn icon={<UserPlus size={14} />} onClick={() => { setDriver(""); setVan(j.van); setAddDriver(true) }}>Add Driver</Btn>
-              </div>
+              <Panel title="Proof of delivery" className="border border-border shadow-none!">
+                <div className="flex items-center gap-4">
+                  <div className="flex gap-2">{Array.from({ length: j.pod?.photos || 0 }, (_, i) => <button key={i} onClick={() => show(`Photo ${i + 1} opened`)} className="grid size-16 place-items-center rounded-lg bg-neutral-bg text-muted hover:ring-2 hover:ring-brand"><Camera size={18} /></button>)}</div>
+                  <KV cols={2} items={[["Signed by", j.pod?.signedBy || "—"], ["Delivered", j.pod?.time || "—"], ["Driver", j.driver], ["Van", j.van]]} />
+                </div>
+              </Panel>
             )}
-          </Panel>
-          <Panel title="Documents">
-            {j.docs.map((d) => <div key={d} className="flex items-center gap-2 py-1.5 text-sm text-body"><FileText size={14} className="text-brand" /> {d} <CheckCircle2 size={14} className="ml-auto text-success" /></div>)}
-            <Text className="mt-3 text-xs font-bold uppercase tracking-wide text-muted">CMR signatures</Text>
-            {j.cmr.map(([k, v]) => <div key={k} className="mt-1.5 flex items-center justify-between rounded-lg bg-surface px-3 py-2 text-sm"><span className="text-body">{k}</span><Status value={v} /></div>)}
-          </Panel>
-          {delivered && j.rating && (
-            <Panel title="Customer rating">
-              <div className="flex items-center gap-1">{Array.from({ length: 5 }, (_, i) => <Star key={i} size={18} className={i < j.rating!.stars ? "fill-warning text-warning" : "text-neutral-bg"} />)}</div>
-              <Text className="mt-2 text-sm text-body">“{j.rating.text}”</Text>
-              <Text className="mt-1 text-xs text-muted">The customer rates your company. You can see that {j.driver} did this trip.</Text>
+            <Panel title="Latest in the Transport Room" className="border border-border shadow-none!" right={<Btn kind="ghost" onClick={() => setTab("room")}>Open</Btn>}>
+              {j.room.slice(-2).map((m, i) => <div key={i} className="border-b border-neutral-bg py-2 last:border-0"><Text className="text-xs font-bold text-muted">{m.who} · {m.time}</Text><Text className="mt-0.5 text-sm text-body">{m.text}</Text></div>)}
+              {j.room.length === 0 && <Text className="text-sm text-muted">No messages yet.</Text>}
             </Panel>
-          )}
-          <Panel title="Payment">
-            {payout ? (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between"><Text className="text-xl font-bold text-heading">{eur(payout.amount)}</Text><Status value={payout.status} /></div>
-                <Text className="text-xs text-muted">{delivered ? "Choose how to be paid on the payment page." : "After delivery you choose: Pay me now (small fee) or Wait (full amount)."}</Text>
-                <Btn kind={payout.status === "Choose how to be paid" || payout.status === "Upload your invoice" ? "primary" : "outline"} onClick={() => go(`${BASE}/payments/${payout.id}`)}>Open Payment</Btn>
-              </div>
-            ) : <Text className="text-sm text-muted">{eur(j.price)}</Text>}
-          </Panel>
-          <Panel title="History"><Timeline items={[...j.history].reverse()} /></Panel>
+            {delivered && j.rating && (
+              <Panel title="Customer rating" className="border border-border shadow-none!">
+                <div className="flex items-center gap-1">{Array.from({ length: 5 }, (_, i) => <Star key={i} size={18} className={i < j.rating!.stars ? "fill-warning text-warning" : "text-neutral-bg"} />)}</div>
+                <Text className="mt-2 text-sm text-body">“{j.rating.text}”</Text>
+                <Text className="mt-1 text-xs text-muted">The customer rates your company. You can see that {j.driver} did this trip.</Text>
+              </Panel>
+            )}
+          </div>
+          <div className="flex flex-col gap-5">
+            {driverPanel}
+            <Panel title="Payment" className="border border-border shadow-none!">
+              {payout ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between"><Text className="text-xl font-bold text-heading">{eur(payout.amount)}</Text><Status value={payout.status} /></div>
+                  <Text className="text-xs text-muted">{delivered ? "Choose how to be paid on the payment page." : "After delivery you choose: Pay me now (small fee) or Wait (full amount)."}</Text>
+                  <Btn kind={payout.status === "Choose how to be paid" || payout.status === "Upload your invoice" ? "primary" : "outline"} onClick={() => go(`${BASE}/payments/${payout.id}`)}>Open Payment</Btn>
+                </div>
+              ) : <Text className="text-sm text-muted">{eur(j.price)}</Text>}
+            </Panel>
+          </div>
         </div>
-      </div>
+      )}
+
+      {tab === "tracking" && (
+        <div className="grid grid-cols-3 gap-5">
+          <div className="col-span-2 overflow-hidden rounded-2xl border border-border">
+            <LiveMap height={540} state={trackOf(j)} progress={j.progress} from={j.from.split(",")[0]} to={j.to.split(",")[0]} eta={etaShort}>
+              <div className="absolute bottom-4 left-4 right-4 flex items-center gap-4 rounded-2xl bg-white p-4 shadow-lg">
+                <div className={cn("flex h-12 w-12 items-center justify-center rounded-xl", j.problem ? "bg-danger-bg text-danger" : "bg-brand-light text-brand")}><Truck size={22} /></div>
+                <div className="flex-1">
+                  <Text className="text-xs font-semibold uppercase tracking-wide text-muted">{delivered ? "Delivered" : j.problem ? "Van stopped" : j.status === "Assigned" ? "Waiting for pickup" : "Arriving"}</Text>
+                  <Text className="text-2xl font-extrabold text-heading">{delivered ? j.pod?.time || j.eta : j.problem ? j.problem : j.status === "Assigned" ? j.pickup : j.eta}</Text>
+                  {j.risk && !j.problem && <Text className="text-xs font-semibold text-shade-d97706">{j.risk}</Text>}
+                </div>
+                <Status value={statusOf(j)} />
+              </div>
+            </LiveMap>
+          </div>
+          <div className="flex flex-col gap-5">
+            {driverPanel}
+            <Panel title="Trip" className="border border-border shadow-none!">
+              <KV cols={1} items={[["Pickup", `${j.pickupSite.name} · ${j.pickup}`], ["Drop-off", `${j.dropSite.name} · by ${j.deliverBy}`], ["Progress", `${Math.round(j.progress * 100)}%`]]} />
+            </Panel>
+          </div>
+        </div>
+      )}
+
+      {tab === "room" && (
+        <Panel title="Transport Room" className="border border-border shadow-none!" right={<Text className="text-xs text-muted">You, your driver, the customer and EXTRIA. Phone numbers stay hidden.</Text>}>
+          <div className="flex max-h-[420px] flex-col overflow-auto">
+            {j.room.length === 0 && <Text className="py-3 text-sm text-muted">No messages yet.</Text>}
+            {j.room.map((m, i) => (
+              <div key={i} className="border-b border-neutral-bg py-3 last:border-0"><Text className="text-xs font-bold text-muted">{m.who} · {m.time}</Text><Text className="mt-0.5 text-sm text-body">{m.text}</Text></div>
+            ))}
+            <div ref={roomEnd} />
+          </div>
+          {!delivered && (
+            <div className="mt-3 flex gap-2">
+              <input className={inputCls} value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sendMsg()} placeholder="Write a message… (translated for everyone)" />
+              <Btn icon={<Send size={14} />} disabled={!msg.trim()} onClick={sendMsg}>Send</Btn>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {tab === "sites" && <div className="grid grid-cols-2 gap-5"><SiteCard title="Pickup" site={j.pickupSite} /><SiteCard title="Drop-off" site={j.dropSite} /></div>}
+
+      {tab === "documents" && (
+        <div className="grid grid-cols-2 gap-5">
+          <Panel title="Documents" className="border border-border shadow-none!">
+            {j.docs.map((d) => <div key={d} className="flex items-center gap-2 border-b border-neutral-bg py-2.5 text-sm text-body last:border-0"><FileText size={14} className="text-brand" /> {d} <CheckCircle2 size={15} className="ml-auto text-success" /></div>)}
+          </Panel>
+          <Panel title="CMR signatures" className="border border-border shadow-none!">
+            {j.cmr.map(([k, v]) => <div key={k} className="mt-2 flex items-center justify-between rounded-lg bg-surface px-3 py-2.5 text-sm first:mt-0"><span className="text-body">{k}</span><Status value={v} /></div>)}
+          </Panel>
+        </div>
+      )}
+
+      {tab === "history" && <Panel className="border border-border shadow-none!"><Timeline items={[...j.history].reverse()} /></Panel>}
+
       {addDriver && (
         <Modal title={j.driver ? "Change driver or van" : "Add the driver"} sub="The driver gets the job in their driver app and joins the Transport Room." onClose={() => setAddDriver(false)}
           footer={<><Btn kind="outline" onClick={() => setAddDriver(false)}>Cancel</Btn><Btn disabled={!driver || !van} onClick={() => {
@@ -831,7 +961,8 @@ export function CarrierJob() {
           }}>Save</Btn></>}>
           <div className="flex flex-col gap-3">
             <Field label="Driver"><select className={inputCls} value={driver} onChange={(e) => setDriver(e.target.value)}><option value="">Choose a driver…</option>{s.drivers.map((d) => <option key={d.name} value={d.name} disabled={d.account !== "Active"}>{d.name} · {d.account === "Active" ? d.status : "ID check not finished"}</option>)}</select></Field>
-            <Field label="Van"><select className={inputCls} value={van} onChange={(e) => setVan(e.target.value)}>{s.vans.map((v) => <option key={v.plate} value={v.plate} disabled={!vanOk(v)}>{v.plate} · {v.type}</option>)}</select></Field>
+            <Field label="Van"><select className={inputCls} value={van} onChange={(e) => setVan(e.target.value)}>{s.vans.map((v) => <option key={v.plate} value={v.plate} disabled={!vanOk(v) && v.plate !== j.van}>{v.plate} · {v.type}</option>)}</select></Field>
+            <Text className="text-xs text-muted">No driver in the list? <button className="font-semibold text-brand" onClick={() => go(`${BASE}/fleet/driver/new`)}>Add a new driver</button></Text>
           </div>
         </Modal>
       )}
@@ -851,7 +982,7 @@ export function CarrierJob() {
       )}
       {extra && <ExtraModal refs={[j.ref]} onClose={() => setExtra(false)} onSent={() => show("Sent to EXTRIA Finance. You see the answer in Payments › Extras.")} />}
       {toast}
-    </PortalPage>
+    </DetailShell>
   )
 }
 
@@ -897,14 +1028,15 @@ export function CarrierPayments() {
   return (
     <PortalPage title="Payments" sub="Only the owner sees this page. Click a line to open it." right={<Btn kind="outline" icon={<Phone size={14} />} onClick={() => callExtria("Question about a payment")}>Call EXTRIA Finance</Btn>}>
       <div className="grid grid-cols-4 gap-4">
-        {[["Needs your action", act.length, "Choose, upload or reply"], ["To be paid", eur(owed), "Delivered, not paid yet"], ["Paid this month", eur(paid), "To your CaixaBank account"], ["Branding bonus · Nov", eur(736.8), "18,420 km · 2 branded vans"]].map(([k, v, sub]) => (
-          <div key={k as string} className="rounded-2xl bg-white p-5 preserve-2"><Text className="text-sm font-medium text-muted">{k}</Text><Text className="mt-2 text-3xl font-bold text-heading">{v}</Text><Text className="mt-1 text-xs font-semibold text-muted">{sub}</Text></div>
-        ))}
+        <Stat label="Needs your action" value={act.length} sub="Choose, upload or reply" subColor={act.length ? "#D97706" : undefined} pill={act.length ? "Action" : undefined} pillVariant="warning" />
+        <Stat label="To be paid" value={eur(owed)} sub="Delivered, not paid yet" />
+        <Stat label="Paid this month" value={eur(paid)} sub="To your CaixaBank account" subColor="var(--color-success)" />
+        <Stat label="Branding bonus · Nov" value={eur(736.8)} sub="18,420 km · 2 branded vans" />
       </div>
       <AIBox title="How you get paid">
         After delivery, the proof is checked and you upload your invoice. <b>If the customer has already paid, you get the full amount with no fee.</b> If not, you choose: <b>Pay me now</b> (paid within 1 working day, small fee, about {FEE}%) or <b>Wait</b> (the full amount on the day the customer pays, after 30 or 60 days).
       </AIBox>
-      <Chips options={["Payouts", "Extras & Disputes", "Branding Bonus"] as const} value={tab} onChange={setTab} />
+      <Toolbar><Chips options={["Payouts", "Extras & Disputes", "Branding Bonus"] as const} value={tab} onChange={setTab} counts={{ Payouts: s.payouts.length, "Extras & Disputes": s.extras.length }} /></Toolbar>
       {tab === "Payouts" && (
         <DataTable head={["Delivery", "Customer", "Amount", "Customer pays", "Your choice", "Status", ""]}>
           {s.payouts.map((p) => (
@@ -947,6 +1079,7 @@ export function CarrierPayout() {
   const go = useNavigate()
   const s = useCarrier()
   const p = s.payouts.find((x) => x.id === id)
+  const [tab, setTab] = useState("overview")
   const [pick, setPick] = useState<"" | "Pay now" | "Wait">("")
   const [confirm, setConfirm] = useState(false)
   const [reply, setReply] = useState("")
@@ -969,8 +1102,19 @@ export function CarrierPayout() {
     setConfirm(false); setPick("")
   }
   return (
-    <PortalPage title={`Payment for ${p.ref}`} sub={`${p.customer} · ${eur(p.amount)}`}
-      right={<><Btn kind="outline" onClick={() => go(`${BASE}/payments`)}>← Payments</Btn>{p.jobId && <Btn kind="outline" onClick={() => go(`${BASE}/jobs/${p.jobId}`)}>Open Job</Btn>}</>}>
+    <DetailShell backLabel="Payments" onBack={() => go(`${BASE}/payments`)} crumb={`Payment · ${p.ref}`} status={<Status value={p.status} />}
+      tabs={[["overview", "Overview"], ["history", `History (${p.history.length})`]]} tab={tab} setTab={setTab}
+      actions={<>{p.jobId && <Btn kind="outline" onClick={() => go(`${BASE}/jobs/${p.jobId}`)}>Open Job</Btn>}<Btn kind="outline" icon={<Phone size={14} />} onClick={() => callExtria("Question about a payment", p.ref)}>Call EXTRIA Finance</Btn></>}
+      header={
+        <div className="flex items-center gap-5">
+          <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-brand-light text-brand"><Wallet size={28} /></div>
+          <div className="flex-1"><Text as="h2" className="text-xl font-bold text-heading">Payment for {p.ref}</Text><Text className="mt-1 text-sm text-muted">{p.customer} · paid to {s.bank.bank} · {s.bank.iban.slice(-4)}</Text></div>
+          {[[eur(p.amount), "Delivery amount"], [p.customerPaid ? "Already paid" : p.terms === "On delivery" ? "On delivery" : `In ${p.terms}`, "Customer pays"], [p.due, "Customer’s due date"]].map(([v, k]) => (
+            <div key={k} className="rounded-xl bg-shade-eff6ff px-5 py-3 text-center"><Text className="text-lg font-extrabold text-brand">{v}</Text><Text className="text-xs font-semibold text-muted">{k}</Text></div>
+          ))}
+        </div>
+      }>
+      {tab === "overview" && (<div className="flex flex-col gap-5">
       <div className="grid grid-cols-5 gap-2">
         {steps.map((st, i) => <div key={st}><div className={cn("h-1.5 rounded-full", i < at ? "bg-success" : i === at ? "bg-brand" : "bg-neutral-bg")} /><Text className={cn("mt-1.5 text-xs font-semibold", i <= at ? "text-heading" : "text-shade-9ca3af")}>{st}</Text></div>)}
       </div>
@@ -1050,13 +1194,11 @@ export function CarrierPayout() {
           <Panel title="Details">
             <KV cols={1} items={[["Amount", eur(p.amount)], ["Customer pays", p.customerPaid ? "Already paid" : p.terms === "On delivery" ? "On delivery" : `In ${p.terms}`], ["Customer’s due date", p.due], ["Proof of delivery", p.proof ? "Checked" : "Missing"], ["Your invoice", p.invoice ? "Received" : "Not uploaded"], ["Paid to", `${s.bank.bank} · ${s.bank.iban.slice(-4)}`]]} />
           </Panel>
-          <div className="flex flex-col gap-2">
-            {p.status !== "Delivery running" && <Btn kind="outline" onClick={() => setExtra(true)}>Ask for an Extra</Btn>}
-            <Btn kind="outline" icon={<Phone size={14} />} onClick={() => callExtria("Question about a payment", p.ref)}>Call EXTRIA Finance</Btn>
-          </div>
-          <Panel title="History">{p.history.length ? <Timeline items={[...p.history].reverse()} /> : <Text className="text-sm text-muted">Nothing yet.</Text>}</Panel>
+          {p.status !== "Delivery running" && <Btn kind="outline" onClick={() => setExtra(true)}>Ask for an Extra</Btn>}
         </div>
       </div>
+      </div>)}
+      {tab === "history" && <Panel className="border border-border shadow-none!">{p.history.length ? <Timeline items={[...p.history].reverse()} /> : <Text className="text-sm text-muted">Nothing yet.</Text>}</Panel>}
       {confirm && pick && (
         <Modal title={pick === "Pay now" ? "Pay me now" : "Wait for the full amount"} onClose={() => setConfirm(false)}
           footer={<><Btn kind="outline" onClick={() => setConfirm(false)}>Cancel</Btn><Btn onClick={() => choose(pick)}>Confirm</Btn></>}>
@@ -1067,76 +1209,133 @@ export function CarrierPayout() {
       )}
       {extra && <ExtraModal refs={[p.ref]} onClose={() => setExtra(false)} onSent={() => show("Sent to EXTRIA Finance")} />}
       {toast}
-    </PortalPage>
+    </DetailShell>
   )
 }
 
 /* ============================== Vans, drivers & logins ============================== */
+const VAN_TYPES = ["Van", "Light Commercial", "Refrigerated van", "Box truck"]
+const VAN_PAPERS: { name: string; hint: string; expiry: string }[] = [
+  { name: "Vehicle registration", hint: "The registration certificate (permiso de circulación)", expiry: "No expiry" },
+  { name: "Technical inspection (ITV)", hint: "The latest ITV report", expiry: "20 Oct 2027" },
+  { name: "Insurance", hint: "The policy page with the plate and the dates", expiry: "31 Mar 2027" },
+]
+const DRIVER_APP_STEPS = ["Invite sent by SMS", "Driver app installed", "Driving licence and ID check", "Ready for jobs"]
+const driverStep = (account: string) => (account === "Active" ? 4 : account === "ID Check" ? 2 : 1)
+
+/** Numbered steps across the top, used by Add Van and Add Driver. */
+function StepBar({ steps, at }: { steps: string[]; at: number }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white p-5 preserve-2">
+      {steps.map((st, i) => {
+        const n = i + 1
+        const state = n < at ? "done" : n === at ? "now" : "next"
+        return (
+          <div key={st} className="flex flex-1 items-center gap-3">
+            <div className={cn("grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold", state === "done" ? "bg-success text-white" : state === "now" ? "bg-brand text-white" : "bg-neutral-bg text-muted")}>
+              {state === "done" ? <Check size={16} /> : n}
+            </div>
+            <div className="min-w-0">
+              <Text className="text-xs font-semibold uppercase tracking-wide text-muted">Step {n}</Text>
+              <Text className={cn("truncate text-sm font-bold", state === "next" ? "text-muted" : "text-heading")}>{st}</Text>
+            </div>
+            {i < steps.length - 1 && <div className={cn("h-0.5 flex-1 rounded-full", state === "done" ? "bg-success" : "bg-neutral-bg")} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Progress of a driver's own setup in the driver app. */
+function DriverSetup({ account }: { account: string }) {
+  const at = driverStep(account)
+  return (
+    <div className="flex flex-col">
+      {DRIVER_APP_STEPS.map((st, i) => {
+        const done = i < at || account === "Active"
+        const now_ = i === at && account !== "Active"
+        return (
+          <div key={st} className="flex gap-3">
+            <div className="flex flex-col items-center">
+              <div className={cn("grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold", done ? "bg-success text-white" : now_ ? "bg-brand text-white" : "bg-neutral-bg text-muted")}>{done ? <Check size={14} /> : i + 1}</div>
+              {i < DRIVER_APP_STEPS.length - 1 && <div className={cn("my-1 h-5 w-px", done ? "bg-success" : "bg-border")} />}
+            </div>
+            <div className="pt-0.5">
+              <Text className={cn("text-sm font-semibold", done || now_ ? "text-heading" : "text-muted")}>{st}</Text>
+              {now_ && <Text className="text-xs text-shade-d97706">Waiting for the driver</Text>}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function CarrierFleet() {
   const go = useNavigate()
   const s = useCarrier()
-  const [add, setAdd] = useState<"" | "van" | "driver" | "user">("")
-  const [f, setF] = useState<Record<string, string>>({})
-  const [papers, setPapers] = useState(false)
+  const [tab, setTab] = useState<"Vans" | "Drivers" | "Logins">("Vans")
+  const [q, setQ] = useState("")
+  const [addUser, setAddUser] = useState(false)
+  const [f, setF] = useState({ name: "", email: "" })
   const [toast, show] = useToast()
-  const tripsOf = (name: string) => s.jobs.filter((j) => j.driver === name && j.rating)
-  const avg = (name: string) => { const r = tripsOf(name); return r.length ? (r.reduce((a, j) => a + j.rating!.stars, 0) / r.length).toFixed(1) : "—" }
-  const save = () => {
-    if (add === "van") {
-      const plate = f.plate.trim().toUpperCase()
-      carrierStore.set((x) => ({ ...x, vans: [...x.vans, { plate, type: f.type || "Van", capacity: f.cap || "3.5 t", papers: "Checking", expiry: "Being read", branded: false, status: "Available" }] }))
-      window.setTimeout(() => carrierStore.set((x) => ({ ...x, vans: x.vans.map((v) => (v.plate === plate ? { ...v, papers: "Valid", expiry: "20 Oct 2027" } : v)) })), 2500)
-      show("Van added. The AI is reading the papers.")
-    } else if (add === "driver") {
-      const name = f.name.trim()
-      carrierStore.set((x) => ({ ...x, drivers: [...x.drivers, { name, phone: f.phone, language: f.lang || "Spanish", licence: "Checked in the app", account: "Invited", status: "Off today", trips: 0 }] }))
-      show(`${name} gets an SMS to install the driver app, make an account and do the ID check.`)
-    } else {
-      carrierStore.set((x) => ({ ...x, logins: [...x.logins, { name: f.name.trim(), email: f.email.trim(), role: "Carrier dispatcher", status: "Invited" }] }))
-      show(`Invitation email sent to ${f.email}`)
-    }
-    setAdd(""); setF({}); setPapers(false)
-  }
-  const ok = add === "van" ? !!f.plate?.trim() && papers : add === "driver" ? !!f.name?.trim() && (f.phone || "").length > 6 : !!f.name?.trim() && (f.email || "").includes("@")
+  const has = (t: string) => !q.trim() || t.toLowerCase().includes(q.trim().toLowerCase())
+  const avg = (name: string) => { const r = s.jobs.filter((j) => j.driver === name && j.rating); return r.length ? (r.reduce((a, j) => a + j.rating!.stars, 0) / r.length).toFixed(1) : "—" }
+  const ready = s.vans.filter((v) => (v.papers === "Valid" || v.papers === "Expiring Soon") && v.status !== "Maintenance").length
+  const renew = s.vans.filter((v) => v.papers === "Expiring Soon" || v.papers === "Expired").length
+  const action = tab === "Vans" ? <Btn icon={<Plus size={14} />} onClick={() => go(`${BASE}/fleet/van/new`)}>Add Van</Btn>
+    : tab === "Drivers" ? <Btn icon={<UserPlus size={14} />} onClick={() => go(`${BASE}/fleet/driver/new`)}>Add Driver</Btn>
+    : <Btn icon={<UserPlus size={14} />} onClick={() => setAddUser(true)}>Add Dispatcher</Btn>
   return (
-    <PortalPage title="Vans & drivers" sub="Your vans, your drivers and who can log in for your company.">
-      <Panel title="Vans" right={<Btn kind="outline" icon={<Plus size={14} />} onClick={() => setAdd("van")}>Add Van</Btn>}>
-        <DataTable head={["Plate", "Type", "Capacity", "Papers", "Expiry", "EXTRIA branding", "Now"]}>
-          {s.vans.map((v) => <Row key={v.plate} onClick={() => go(`${BASE}/fleet/van/${slug(v.plate)}`)}><Td className="font-bold text-heading">{v.plate}</Td><Td>{v.type}</Td><Td>{v.capacity}</Td><Td><Status value={v.papers} /></Td><Td>{v.expiry}</Td><Td>{v.branded ? <span className="rounded bg-purple-bg px-2 py-0.5 text-xs font-bold text-purple">Branded · earns bonus</span> : "—"}</Td><Td><Status value={v.status} /></Td></Row>)}
+    <PortalPage title="Vans & drivers" sub="Your vans, your drivers and who can log in for your company." right={action}>
+      <div className="grid grid-cols-4 gap-4">
+        <Stat label="Vans" value={s.vans.length} sub={`${s.vans.filter((v) => v.branded).length} with EXTRIA branding`} onClick={() => setTab("Vans")} />
+        <Stat label="Ready for jobs" value={ready} sub="Papers valid and available" subColor="var(--color-success)" onClick={() => setTab("Vans")} />
+        <Stat label="Papers to renew" value={renew} sub={renew ? "Upload new papers soon" : "All up to date"} subColor={renew ? "#D97706" : "var(--color-success)"} pill={renew ? "Action" : undefined} pillVariant="warning" onClick={() => setTab("Vans")} />
+        <Stat label="Drivers" value={s.drivers.length} sub={`${s.drivers.filter((d) => d.account === "Active").length} active · ${s.drivers.filter((d) => d.account !== "Active").length} still setting up`} onClick={() => setTab("Drivers")} />
+      </div>
+      <Toolbar>
+        <Chips options={["Vans", "Drivers", "Logins"] as const} value={tab} onChange={setTab} counts={{ Vans: s.vans.length, Drivers: s.drivers.length, Logins: s.logins.length }} />
+        <SearchBox value={q} onChange={setQ} placeholder={tab === "Vans" ? "Search by plate or type" : tab === "Drivers" ? "Search by name or phone" : "Search by name or email"} />
+      </Toolbar>
+      {tab === "Vans" && (
+        <DataTable head={["Plate", "Type", "Capacity", "Vehicle papers", "Papers expire", "EXTRIA branding", "Now"]} isEmpty={!s.vans.some((v) => has(v.plate + v.type))} empty="No vans match.">
+          {s.vans.filter((v) => has(v.plate + v.type)).map((v) => (
+            <Row key={v.plate} onClick={() => go(`${BASE}/fleet/van/${slug(v.plate)}`)}>
+              <Td><div className="flex items-center gap-3"><div className="grid size-9 place-items-center rounded-lg bg-brand-light text-brand"><Truck size={16} /></div><b className="text-heading">{v.plate}</b></div></Td>
+              <Td>{v.type}</Td><Td>{v.capacity}</Td><Td><Status value={v.papers} /></Td><Td>{v.expiry}</Td>
+              <Td>{v.branded ? <span className="rounded bg-purple-bg px-2 py-0.5 text-xs font-bold text-purple">Branded · earns bonus</span> : "—"}</Td><Td><Status value={v.status} /></Td>
+            </Row>
+          ))}
         </DataTable>
-      </Panel>
-      <Panel title="Drivers" right={<Btn kind="outline" icon={<Plus size={14} />} onClick={() => setAdd("driver")}>Add Driver</Btn>}>
-        <Text className="mb-3 text-xs text-muted">Each driver has their own login in the driver app and passes an ID check. Customers rate your company; you see which driver did each trip.</Text>
-        <DataTable head={["Driver", "Phone", "App language", "Licence", "Account", "Rating on their trips", "Trips", "Now"]}>
-          {s.drivers.map((d) => <Row key={d.name} onClick={() => go(`${BASE}/fleet/driver/${slug(d.name)}`)}><Td><div className="flex items-center gap-3"><Initials name={d.name} square={false} size={30} /><b className="text-heading">{d.name}</b></div></Td><Td>{d.phone}</Td><Td>{d.language}</Td><Td>{d.licence}</Td><Td><Status value={d.account} /></Td><Td><span className="inline-flex items-center gap-1 font-semibold"><Star size={13} className="fill-warning text-warning" />{avg(d.name)}</span></Td><Td>{d.trips}</Td><Td>{d.status}</Td></Row>)}
+      )}
+      {tab === "Drivers" && (
+        <DataTable head={["Driver", "Phone", "App language", "Driver app setup", "Rating on their trips", "Trips", "Now"]} isEmpty={!s.drivers.some((d) => has(d.name + d.phone))} empty="No drivers match.">
+          {s.drivers.filter((d) => has(d.name + d.phone)).map((d) => (
+            <Row key={d.name} onClick={() => go(`${BASE}/fleet/driver/${slug(d.name)}`)}>
+              <Td><div className="flex items-center gap-3"><Initials name={d.name} square={false} size={34} /><b className="text-heading">{d.name}</b></div></Td>
+              <Td>{d.phone}</Td><Td>{d.language}</Td>
+              <Td><TwoLine top={<Status value={d.account} />} bottom={`${Math.min(driverStep(d.account), 4)} of 4 steps`} /></Td>
+              <Td><span className="inline-flex items-center gap-1 font-semibold"><Star size={13} className="fill-warning text-warning" />{avg(d.name)}</span></Td><Td>{d.trips}</Td><Td>{d.account === "Active" ? d.status : "—"}</Td>
+            </Row>
+          ))}
         </DataTable>
-      </Panel>
-      <Panel title="Logins" right={<Btn kind="outline" icon={<UserPlus size={14} />} onClick={() => setAdd("user")}>Add Dispatcher</Btn>}>
-        <DataTable head={["Name", "Email", "Role", "Can see", "Status"]}>
-          {s.logins.map((l) => <Row key={l.email}><Td><b className="text-heading">{l.name}</b></Td><Td>{l.email}</Td><Td>{l.role}</Td><Td>{l.role === "Owner" ? "Everything, including payments" : "Jobs, vans, drivers, Transport Rooms (not payments)"}</Td><Td><Status value={l.status} /></Td></Row>)}
+      )}
+      {tab === "Logins" && (
+        <DataTable head={["Name", "Email", "Role", "Can see", "Status"]} isEmpty={!s.logins.some((l) => has(l.name + l.email))} empty="No logins match.">
+          {s.logins.filter((l) => has(l.name + l.email)).map((l) => <Row key={l.email}><Td><div className="flex items-center gap-3"><Initials name={l.name} square={false} size={34} /><b className="text-heading">{l.name}</b></div></Td><Td>{l.email}</Td><Td>{l.role}</Td><Td>{l.role === "Owner" ? "Everything, including payments" : "Jobs, vans, drivers, Transport Rooms (not payments)"}</Td><Td><Status value={l.status} /></Td></Row>)}
         </DataTable>
-      </Panel>
-      {add && (
-        <Modal title={add === "van" ? "Add a van" : add === "driver" ? "Add a driver" : "Add a dispatcher login"} onClose={() => { setAdd(""); setF({}); setPapers(false) }}
-          footer={<><Btn kind="outline" onClick={() => { setAdd(""); setF({}); setPapers(false) }}>Cancel</Btn><Btn disabled={!ok} onClick={save}>{add === "van" ? "Add Van" : "Send Invitation"}</Btn></>}>
+      )}
+      {addUser && (
+        <Modal title="Add a dispatcher login" sub="Dispatchers see jobs, vans, drivers and Transport Rooms — not payments." onClose={() => { setAddUser(false); setF({ name: "", email: "" }) }}
+          footer={<><Btn kind="outline" onClick={() => { setAddUser(false); setF({ name: "", email: "" }) }}>Cancel</Btn><Btn disabled={!f.name.trim() || !f.email.includes("@")} onClick={() => {
+            carrierStore.set((x) => ({ ...x, logins: [...x.logins, { name: f.name.trim(), email: f.email.trim(), role: "Carrier dispatcher", status: "Invited" }] }))
+            show(`Invitation email sent to ${f.email}`); setAddUser(false); setF({ name: "", email: "" })
+          }}>Send Invitation</Btn></>}>
           <div className="flex flex-col gap-3">
-            {add === "van" && <>
-              <Field label="Plate"><input className={inputCls} value={f.plate || ""} onChange={(e) => setF({ ...f, plate: e.target.value })} placeholder="e.g. 5521 MNB" /></Field>
-              <Field label="Type"><select className={inputCls} value={f.type || "Van"} onChange={(e) => setF({ ...f, type: e.target.value })}><option>Van</option><option>Light Commercial</option><option>Refrigerated van</option><option>Box truck</option></select></Field>
-              <Field label="Max load"><input className={inputCls} value={f.cap || ""} onChange={(e) => setF({ ...f, cap: e.target.value })} placeholder="e.g. 3.5 t" /></Field>
-              <UploadBox label="Vehicle papers (registration, inspection, insurance)" done={papers} onDone={() => setPapers(true)} />
-            </>}
-            {add === "driver" && <>
-              <Field label="Full name"><input className={inputCls} value={f.name || ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-              <Field label="Mobile number"><input className={inputCls} value={f.phone || ""} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+34 6.." /></Field>
-              <Field label="App language"><select className={inputCls} value={f.lang || "Spanish"} onChange={(e) => setF({ ...f, lang: e.target.value })}><option>Spanish</option><option>English</option><option>Romanian</option><option>French</option><option>Catalan</option></select></Field>
-              <Text className="text-xs text-muted">They get an SMS link. In the driver app they set a password, add their licence and do the ID check (ID and selfie). Until then you can’t give them jobs.</Text>
-            </>}
-            {add === "user" && <>
-              <Field label="Full name"><input className={inputCls} value={f.name || ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-              <Field label="Email"><input className={inputCls} value={f.email || ""} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-              <Text className="text-xs text-muted">Dispatchers see jobs, vans, drivers and Transport Rooms — not payments.</Text>
-            </>}
+            <Field label="Full name"><input className={inputCls} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+            <Field label="Email"><input className={inputCls} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           </div>
         </Modal>
       )}
@@ -1145,63 +1344,321 @@ export function CarrierFleet() {
   )
 }
 
+/* ----- Add a van: 3 clear steps ----- */
+export function CarrierAddVan() {
+  const go = useNavigate()
+  const s = useCarrier()
+  const [step, setStep] = useState(1)
+  const [plate, setPlate] = useState("")
+  const [type, setType] = useState("")
+  const [cap, setCap] = useState("")
+  const [up, setUp] = useState<Record<string, "reading" | "done">>({})
+  const clean = plate.replace(/\s/g, "").toUpperCase()
+  const dup = !!clean && s.vans.some((v) => v.plate.replace(/\s/g, "").toUpperCase() === clean)
+  const detailsOk = clean.length >= 5 && !dup && !!type && !!cap.trim()
+  const papersOk = VAN_PAPERS.every((p) => up[p.name] === "done")
+  const upload = (n: string) => { setUp((u) => ({ ...u, [n]: "reading" })); window.setTimeout(() => setUp((u) => ({ ...u, [n]: "done" })), 1100) }
+  const finish = () => {
+    const pl = plate.trim().toUpperCase()
+    carrierStore.set((x) => ({ ...x, vans: [...x.vans, { plate: pl, type, capacity: cap.trim(), papers: "Checking", expiry: "31 Mar 2027", branded: false, status: "Available" }] }))
+    window.setTimeout(() => carrierStore.set((x) => ({ ...x, vans: x.vans.map((v) => (v.plate === pl ? { ...v, papers: "Valid" } : v)) })), 3000)
+    notify(`Van ${pl} added. EXTRIA is checking the papers.`, `${BASE}/fleet/van/${slug(pl)}`)
+    go(`${BASE}/fleet/van/${slug(pl)}`)
+  }
+  return (
+    <PortalPage title="Add a van" sub="Three short steps. The van can get job offers once EXTRIA has checked its papers." right={<Btn kind="outline" onClick={() => go(`${BASE}/fleet`)}>Cancel</Btn>}>
+      <StepBar steps={["Van details", "Vehicle papers", "Check and add"]} at={step} />
+      <div className="grid grid-cols-3 gap-5">
+        <div className="col-span-2 rounded-2xl bg-white p-6 preserve-2">
+          {step === 1 && (
+            <div className="flex flex-col gap-5">
+              <SubTitle>Tell us about the van</SubTitle>
+              <Field label="Number plate"><input className={inputCls} value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="e.g. 5521 MNB" /></Field>
+              {dup && <Text className="-mt-3 text-xs font-semibold text-danger">This van is already in your list.</Text>}
+              <div>
+                <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-body">Type of van</Text>
+                <div className="grid grid-cols-2 gap-2">
+                  {VAN_TYPES.map((t) => (
+                    <label key={t} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border p-3", type === t ? "border-brand bg-shade-f8faff" : "border-border")}>
+                      <input type="radio" name="vantype" checked={type === t} onChange={() => { setType(t); if (!cap) setCap(t === "Van" ? "1.2 t" : t === "Box truck" ? "7.5 t" : t === "Refrigerated van" ? "3.5 t · 2–8 °C" : "3.5 t") }} />
+                      <Truck size={17} className="text-brand" /><Text className="text-sm font-semibold text-heading">{t}</Text>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <Field label="Maximum load"><input className={inputCls} value={cap} onChange={(e) => setCap(e.target.value)} placeholder="e.g. 3.5 t" /></Field>
+            </div>
+          )}
+          {step === 2 && (
+            <div className="flex flex-col gap-3">
+              <SubTitle>Upload the vehicle papers</SubTitle>
+              <Text className="-mt-1 mb-1 text-sm text-muted">A clear photo or PDF of each paper. The AI reads the expiry dates and reminds you 30 and 7 days before they run out.</Text>
+              {VAN_PAPERS.map((p) => {
+                const st = up[p.name]
+                return (
+                  <div key={p.name} className={cn("flex items-center gap-4 rounded-xl border-2 border-dashed p-4", st === "done" ? "border-shade-a7f3d0 bg-shade-ecfdf5" : "border-border")}>
+                    <div className={cn("grid size-10 shrink-0 place-items-center rounded-lg", st === "done" ? "bg-success-bg text-success" : "bg-brand-light text-brand")}>{st === "done" ? <CheckCircle2 size={19} /> : <FileText size={19} />}</div>
+                    <div className="flex-1">
+                      <Text className="text-sm font-bold text-heading">{p.name}</Text>
+                      <Text className="text-xs text-muted">{st === "done" ? `Uploaded · the AI read: ${p.expiry === "No expiry" ? "no expiry date" : "expires " + p.expiry}` : st === "reading" ? "Reading the paper…" : p.hint}</Text>
+                    </div>
+                    {st === "reading" ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+                      : <Btn kind={st === "done" ? "outline" : "soft"} icon={<Upload size={14} />} onClick={() => upload(p.name)}>{st === "done" ? "Replace" : "Upload"}</Btn>}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          {step === 3 && (
+            <div className="flex flex-col gap-5">
+              <SubTitle right={<Btn kind="ghost" onClick={() => setStep(1)}>Change</Btn>}>Van details</SubTitle>
+              <KV items={[["Number plate", plate.trim().toUpperCase()], ["Type", type], ["Maximum load", cap]]} />
+              <SubTitle right={<Btn kind="ghost" onClick={() => setStep(2)}>Change</Btn>}>Vehicle papers</SubTitle>
+              <div className="flex flex-col gap-2">
+                {VAN_PAPERS.map((p) => <div key={p.name} className="flex items-center justify-between rounded-lg bg-surface px-4 py-2.5 text-sm"><span className="flex items-center gap-2 text-body"><CheckCircle2 size={15} className="text-success" /> {p.name}</span><span className="text-muted">{p.expiry === "No expiry" ? "No expiry date" : `Expires ${p.expiry}`}</span></div>)}
+              </div>
+            </div>
+          )}
+          <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
+            {step > 1 ? <Btn kind="outline" onClick={() => setStep(step - 1)}>Back</Btn> : <span />}
+            {step === 1 && <Btn disabled={!detailsOk} onClick={() => setStep(2)}>Continue</Btn>}
+            {step === 2 && <Btn disabled={!papersOk} onClick={() => setStep(3)}>Continue</Btn>}
+            {step === 3 && <Btn icon={<Check size={14} />} onClick={finish}>Add Van</Btn>}
+          </div>
+        </div>
+        <div className="flex flex-col gap-4">
+          <Panel title="What happens next">
+            <div className="flex flex-col gap-3 text-sm text-body">
+              {[["1", "You add the van and its papers."], ["2", "EXTRIA checks the papers. This usually takes a few minutes."], ["3", "The van shows as Valid and can get job offers that match it."]].map(([n, t]) => (
+                <div key={n} className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-light text-xs font-bold text-brand">{n}</span><span>{t}</span></div>
+              ))}
+            </div>
+          </Panel>
+          <AIBox title="Good to know">If a paper is about to expire, the van can’t get new jobs after that date. Upload the new paper from the van’s page.</AIBox>
+        </div>
+      </div>
+    </PortalPage>
+  )
+}
+
+/* ----- Add a driver: 3 clear steps (the driver finishes the setup in the driver app) ----- */
+export function CarrierAddDriver() {
+  const go = useNavigate()
+  const s = useCarrier()
+  const [step, setStep] = useState(1)
+  const [name, setName] = useState("")
+  const [phone, setPhone] = useState("")
+  const [lang, setLang] = useState("Spanish")
+  const first = name.trim().split(" ")[0] || "the driver"
+  const exists = s.drivers.some((d) => d.name.toLowerCase() === name.trim().toLowerCase())
+  const ok = name.trim().split(" ").length >= 2 && phone.replace(/\D/g, "").length >= 9 && !exists
+  const added = s.drivers.find((d) => d.name === name.trim())
+  return (
+    <PortalPage title="Add a driver" sub="Each driver has their own login in the driver app and passes an ID check before they can drive for you." right={<Btn kind="outline" onClick={() => go(`${BASE}/fleet`)}>{step === 3 ? "Close" : "Cancel"}</Btn>}>
+      <StepBar steps={["Driver details", "Send the app invite", "Driver finishes in the app"]} at={step} />
+      <div className="grid grid-cols-3 gap-5">
+        <div className="col-span-2 rounded-2xl bg-white p-6 preserve-2">
+          {step === 1 && (
+            <div className="flex flex-col gap-5">
+              <SubTitle>Who is the driver?</SubTitle>
+              <Field label="Full name"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="First name and surname" /></Field>
+              {exists && <Text className="-mt-3 text-xs font-semibold text-danger">This driver is already in your list.</Text>}
+              <Field label="Mobile number"><input className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+34 6.." /></Field>
+              <Field label="Language for the driver app"><select className={inputCls} value={lang} onChange={(e) => setLang(e.target.value)}>{["Spanish", "English", "Romanian", "French", "Catalan", "Portuguese"].map((l) => <option key={l}>{l}</option>)}</select></Field>
+            </div>
+          )}
+          {step === 2 && (
+            <div className="flex flex-col gap-5">
+              <SubTitle>Check the invite and send it</SubTitle>
+              <div className="rounded-2xl bg-surface p-5">
+                <Text className="text-xs font-semibold uppercase tracking-wide text-muted">SMS to {phone} · in {lang}</Text>
+                <div className="mt-3 max-w-md rounded-2xl rounded-tl-sm bg-white p-4 text-sm leading-relaxed text-body shadow-sm">
+                  Hello {first}, {COMPANY} added you as a driver on EXTRIA. Install the EXTRIA Driver app here and follow the steps: extria.app/d/7KQ2
+                </div>
+              </div>
+              <div>
+                <Text className="mb-3 text-sm font-bold text-heading">What {first} does in the driver app</Text>
+                <div className="grid grid-cols-2 gap-3">
+                  {([[Smartphone, "Installs the app", "From the link in the SMS"], [ShieldCheck, "Sets a password", "Their own login, not yours"], [FileText, "Photos of the driving licence", "Front and back"], [Camera, "ID check", "ID card and a selfie"]] as const).map(([Icon, t, d]) => (
+                    <div key={t} className="flex gap-3 rounded-xl border border-border p-3">
+                      <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-light text-brand"><Icon size={17} /></div>
+                      <div><Text className="text-sm font-semibold text-heading">{t}</Text><Text className="text-xs text-muted">{d}</Text></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          {step === 3 && (
+            <div className="flex flex-col gap-5">
+              <div className="flex items-center gap-3 rounded-xl bg-success-bg px-4 py-3 text-sm font-semibold text-shade-15803d"><CheckCircle2 size={18} /> Invite sent to {name.trim()} at {phone}.</div>
+              <div className="grid grid-cols-2 gap-6">
+                <div>
+                  <SubTitle>Setup progress</SubTitle>
+                  <DriverSetup account={added?.account || "Invited"} />
+                </div>
+                <div className="rounded-xl bg-surface p-4 text-sm text-body">
+                  You can give jobs to {first} once the ID check is done. We send you a notification when {first} is ready. You can follow the progress on {first}’s page in Vans & Drivers.
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
+            {step === 2 ? <Btn kind="outline" onClick={() => setStep(1)}>Back</Btn> : <span />}
+            {step === 1 && <Btn disabled={!ok} onClick={() => setStep(2)}>Continue</Btn>}
+            {step === 2 && <Btn icon={<Send size={14} />} onClick={() => {
+              carrierStore.set((x) => ({ ...x, drivers: [...x.drivers, { name: name.trim(), phone: phone.trim(), language: lang, licence: "Added in the driver app", account: "Invited", status: "Off today", trips: 0 }] }))
+              setStep(3)
+            }}>Send Invite</Btn>}
+            {step === 3 && <div className="flex gap-2"><Btn kind="outline" onClick={() => go(`${BASE}/fleet`)}>Back to Vans & Drivers</Btn><Btn onClick={() => go(`${BASE}/fleet/driver/${slug(name.trim())}`)}>Open {first}’s Page</Btn></div>}
+          </div>
+        </div>
+        <div className="flex flex-col gap-4">
+          <Panel title="Why drivers have their own login">
+            <Text className="text-sm leading-relaxed text-body">Each driver sees only their own jobs, shares location only during a trip, and does pickup and proof of delivery in the app. Customers rate your company; you see which driver did each trip.</Text>
+          </Panel>
+        </div>
+      </div>
+    </PortalPage>
+  )
+}
+
+/* ----- One van or one driver (same page layout as the admin) ----- */
 export function CarrierFleetItem() {
+  const { kind, id } = useParams()
+  return <FleetItemPage key={`${kind}-${id}`} />
+}
+
+function FleetItemPage() {
   const { kind, id } = useParams()
   const go = useNavigate()
   const s = useCarrier()
+  const [tab, setTab] = useState("overview")
   const [toast, show] = useToast()
   const van = kind === "van" ? s.vans.find((v) => slug(v.plate) === id) : undefined
   const driver = kind === "driver" ? s.drivers.find((d) => slug(d.name) === id) : undefined
   if (!van && !driver) return <PortalPage title="Not found"><Btn className="w-fit" onClick={() => go(`${BASE}/fleet`)}>Back to Vans & Drivers</Btn></PortalPage>
   const trips = s.jobs.filter((x) => x.status !== "Offer" && ((van && x.van === van.plate) || (driver && x.driver === driver.name)))
+  const rated = trips.filter((t) => t.rating)
+  const current = trips.find((t) => t.status !== "Delivered")
   const setVan = (patch: Partial<NonNullable<typeof van>>) => carrierStore.set((x) => ({ ...x, vans: x.vans.map((v) => (v.plate === van!.plate ? { ...v, ...patch } : v)) }))
-  return (
-    <PortalPage title={van ? van.plate : driver!.name} sub={van ? `${van.type} · ${van.capacity}` : `${driver!.phone} · App in ${driver!.language}`} right={<Btn kind="outline" onClick={() => go(`${BASE}/fleet`)}>← Vans & Drivers</Btn>}>
-      <div className="grid grid-cols-3 gap-5">
-        <Panel title="Details" className="col-span-2">
-          {van ? (
-            <KV items={[["Type", van.type], ["Capacity", van.capacity], ["Papers", <Status value={van.papers} />], ["Papers expire", van.expiry], ["Branding", van.branded ? "EXTRIA branded · earns €0.04 / km" : "Not branded"], ["Now", <Status value={van.status} />]]} />
-          ) : (
-            <KV items={[["Mobile", driver!.phone], ["App language", driver!.language], ["Licence", driver!.licence], ["Account & ID check", <Status value={driver!.account} />], ["Trips", driver!.trips], ["Now", driver!.status]]} />
-          )}
-        </Panel>
-        <Panel title="Actions">
-          <div className="flex flex-col gap-2">
-            {van ? (
-              <>
-                {van.papers === "Expiring Soon" && <Text className="text-xs font-semibold text-shade-d97706">Papers expire on {van.expiry}. After that the van can’t get jobs.</Text>}
-                <Btn kind="outline" icon={<Upload size={14} />} onClick={() => { setVan({ papers: "Checking" }); show("Papers uploaded. The AI is reading the expiry date."); window.setTimeout(() => setVan({ papers: "Valid", expiry: "15 Dec 2027" }), 2500) }}>Upload New Papers</Btn>
-                <Field label="Availability">
-                  <select className={inputCls} value={van.status} disabled={van.status === "On the Road"} onChange={(e) => { setVan({ status: e.target.value as typeof van.status }); show(`${van.plate}: ${e.target.value}`) }}>
-                    {["Available", "Not available today", "Maintenance", ...(van.status === "On the Road" ? ["On the Road"] : [])].map((o) => <option key={o}>{o}</option>)}
-                  </select>
-                </Field>
-                <Text className="text-xs text-muted">EXTRIA only offers jobs to available vans.</Text>
-              </>
-            ) : (
-              <>
-                {driver!.account !== "Active" && <Btn kind="outline" onClick={() => show(`App invite sent again to ${driver!.phone}`)}>Resend App Invite</Btn>}
-                {driver!.account === "Active" && <Text className="text-sm text-success">Account active · ID checked</Text>}
-                <Btn kind="outline" icon={<Send size={14} />} onClick={() => show(`Message sent to ${driver!.name} in the driver app`)}>Message in Driver App</Btn>
-              </>
-            )}
-          </div>
-        </Panel>
+  const tripTable = (
+    <DataTable head={["Delivery", "Route", "Customer", driver ? "Van" : "Driver", "Status", "Customer rating"]} isEmpty={trips.length === 0} empty="No trips yet.">
+      {trips.map((t) => (
+        <Row key={t.id} onClick={() => go(`${BASE}/jobs/${t.id}`)}>
+          <Td className="font-bold text-heading">{t.ref}</Td><Td>{t.from.split(",")[0]} → {t.to.split(",")[0]}</Td><Td>{t.customer}</Td><Td>{driver ? t.van : t.driver || "—"}</Td><Td><Status value={statusOf(t)} /></Td>
+          <Td>{t.rating ? <span className="inline-flex items-center gap-1 font-semibold"><Star size={13} className="fill-warning text-warning" />{t.rating.stars}</span> : "—"}</Td>
+        </Row>
+      ))}
+    </DataTable>
+  )
+  const nowCard = current ? (
+    <div className="overflow-hidden rounded-2xl border border-border">
+      <div className="flex items-center justify-between border-b border-border px-5 py-3">
+        <TwoLine top={`${driver ? "Now driving" : "On a delivery"} · ${current.ref}`} bottom={`${current.from.split(",")[0]} → ${current.to.split(",")[0]} · ${driver ? current.van : current.driver || "no driver yet"}`} />
+        <Btn kind="outline" onClick={() => go(`${BASE}/jobs/${current.id}`)}>Open Delivery</Btn>
       </div>
-      <Panel title={driver ? "Trips and customer ratings" : "Trips"}>
-        {trips.length === 0 ? <Text className="py-4 text-sm text-muted">No trips yet.</Text> : (
-          <DataTable head={["Delivery", "Route", "Customer", "Status", "Customer rating"]}>
-            {trips.map((t) => (
-              <Row key={t.id} onClick={() => go(`${BASE}/jobs/${t.id}`)}>
-                <Td className="font-bold text-heading">{t.ref}</Td><Td>{t.from.split(",")[0]} → {t.to.split(",")[0]}</Td><Td>{t.customer}</Td><Td><Status value={t.status} /></Td>
-                <Td>{t.rating ? <span className="inline-flex items-center gap-1 font-semibold"><Star size={13} className="fill-warning text-warning" />{t.rating.stars} · <span className="font-normal text-muted">“{t.rating.text}”</span></span> : "—"}</Td>
-              </Row>
+      <LiveMap height={280} state={trackOf(current)} progress={current.progress} from={current.from.split(",")[0]} to={current.to.split(",")[0]} eta={current.status === "Assigned" ? "Pickup " + current.pickup.replace(/^(Today|Tomorrow) /, "") : current.eta.replace(/^(Today|Tomorrow) /, "")} />
+    </div>
+  ) : (
+    <Panel title="Now" className="border border-border shadow-none!"><Text className="text-sm text-muted">No delivery right now.</Text></Panel>
+  )
+
+  if (van) {
+    const papers: [string, string, string][] = [["Vehicle registration", "Valid", "No expiry"], ["Technical inspection (ITV)", van.papers, van.expiry], ["Insurance", van.papers === "Checking" ? "Checking" : "Valid", "31 Mar 2027"]]
+    const uploadNew = () => { setVan({ papers: "Checking" }); show("Papers uploaded. The AI is reading the expiry date."); window.setTimeout(() => setVan({ papers: "Valid", expiry: "15 Dec 2027" }), 2500) }
+    return (
+      <DetailShell backLabel="Vans & Drivers" onBack={() => go(`${BASE}/fleet`)} crumb={van.plate} status={<Status value={van.papers} />}
+        tabs={[["overview", "Overview"], ["trips", `Trips (${trips.length})`], ["papers", "Vehicle Papers"]]} tab={tab} setTab={setTab}
+        actions={<Btn kind="outline" icon={<Upload size={14} />} onClick={uploadNew}>Upload New Papers</Btn>}
+        header={
+          <div className="flex items-center gap-5">
+            <div className="grid size-16 place-items-center rounded-2xl bg-brand-light text-brand"><Truck size={30} /></div>
+            <div className="flex-1">
+              <Text as="h2" className="text-xl font-bold text-heading">{van.plate}</Text>
+              <Text className="mt-1 text-sm text-muted">{van.type} · {van.capacity}{van.branded ? " · EXTRIA branded" : ""}</Text>
+            </div>
+            {[[trips.length, "Trips"], [van.expiry, "Papers expire"], [van.status, "Now"]].map(([v, k]) => (
+              <div key={k as string} className="rounded-xl bg-shade-eff6ff px-5 py-3 text-center"><Text className="text-lg font-extrabold text-brand">{v}</Text><Text className="text-xs font-semibold text-muted">{k as string}</Text></div>
             ))}
+          </div>
+        }>
+        {van.papers === "Expiring Soon" && <div className="mb-5 flex items-center gap-2 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold text-shade-92400e"><AlertTriangle size={16} /> Papers expire on {van.expiry}. After that the van can’t get new jobs. <button className="ml-auto text-brand" onClick={uploadNew}>Upload new papers</button></div>}
+        {van.papers === "Checking" && <div className="mb-5 flex items-center gap-2 rounded-xl bg-brand-light px-4 py-3 text-sm font-semibold text-brand"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" /> EXTRIA is checking the papers. The van can get job offers once they are valid.</div>}
+        {tab === "overview" && (
+          <div className="grid grid-cols-3 gap-5">
+            <div className="col-span-2 flex flex-col gap-5">{nowCard}</div>
+            <div className="flex flex-col gap-5">
+              <Panel title="Details" className="border border-border shadow-none!"><KV cols={1} items={[["Type", van.type], ["Capacity", van.capacity], ["Branding", van.branded ? "EXTRIA branded · earns €0.04 / km" : "Not branded"], ["Owner", `${COMPANY} S.L.`]]} /></Panel>
+              <Panel title="Availability" className="border border-border shadow-none!">
+                <select className={inputCls} value={van.status} disabled={van.status === "On the Road"} onChange={(e) => { setVan({ status: e.target.value as typeof van.status }); show(`${van.plate}: ${e.target.value}`) }}>
+                  {["Available", "Not available today", "Maintenance", ...(van.status === "On the Road" ? ["On the Road"] : [])].map((o) => <option key={o}>{o}</option>)}
+                </select>
+                <Text className="mt-2 text-xs text-muted">EXTRIA only offers jobs to available vans.</Text>
+              </Panel>
+            </div>
+          </div>
+        )}
+        {tab === "trips" && tripTable}
+        {tab === "papers" && (
+          <DataTable head={["Paper", "Status", "Expires", ""]}>
+            {papers.map(([n, st, ex]) => <Row key={n}><Td><span className="flex items-center gap-2 font-semibold text-heading"><FileText size={15} className="text-brand" /> {n}</span></Td><Td><Status value={st} /></Td><Td>{ex}</Td><Td><Btn kind="ghost" icon={<Upload size={14} />} onClick={uploadNew}>Upload New</Btn></Td></Row>)}
           </DataTable>
         )}
-      </Panel>
+        {toast}
+      </DetailShell>
+    )
+  }
+
+  const d = driver!
+  const first = d.name.split(" ")[0]
+  const avgStars = rated.length ? (rated.reduce((a, t) => a + t.rating!.stars, 0) / rated.length).toFixed(1) : "—"
+  return (
+    <DetailShell backLabel="Vans & Drivers" onBack={() => go(`${BASE}/fleet`)} crumb={d.name} status={<Status value={d.account} />}
+      tabs={[["overview", "Overview"], ["trips", `Trips (${trips.length})`], ["ratings", `Trip Ratings (${rated.length})`]]} tab={tab} setTab={setTab}
+      actions={<>
+        <Btn kind="outline" icon={<Phone size={14} />} onClick={() => callDriver(d.name, "General")}>Call</Btn>
+        <Btn kind="outline" icon={<MessageSquare size={14} />} onClick={() => show(`Message sent to ${first} in the driver app`)}>Message</Btn>
+        {d.account !== "Active" && <Btn kind="outline" icon={<Send size={14} />} onClick={() => show(`App invite sent again to ${d.phone}`)}>Resend App Invite</Btn>}
+      </>}
+      header={
+        <div className="flex items-center gap-5">
+          <Initials name={d.name} square={false} size={64} />
+          <div className="flex-1">
+            <Text as="h2" className="text-xl font-bold text-heading">{d.name}</Text>
+            <Text className="mt-1 text-sm text-muted">Driver for {COMPANY} · {d.phone} · App in {d.language}</Text>
+          </div>
+          {[[d.trips, "Trips"], [avgStars, "Rating on trips"], [d.account === "Active" ? d.status : "Setting up", "Now"]].map(([v, k]) => (
+            <div key={k as string} className="rounded-xl bg-shade-eff6ff px-5 py-3 text-center"><Text className="text-lg font-extrabold text-brand">{v}</Text><Text className="text-xs font-semibold text-muted">{k as string}</Text></div>
+          ))}
+        </div>
+      }>
+      {tab === "overview" && (
+        <div className="grid grid-cols-3 gap-5">
+          <div className="col-span-2 flex flex-col gap-5">
+            {d.account !== "Active" ? (
+              <div className="flex items-start gap-3 rounded-2xl border border-shade-fde68a bg-warning-bg p-5 text-sm text-heading">
+                <Clock size={18} className="mt-0.5 shrink-0 text-shade-d97706" />
+                <span><b>Waiting for {first} to finish the setup in the driver app.</b> {first} can’t get jobs until the ID check is done. If {first} did not get the SMS, use Resend App Invite.</span>
+              </div>
+            ) : nowCard}
+            <Panel title="Details" className="border border-border shadow-none!">
+              <KV items={[["Mobile", d.phone], ["App language", d.language], ["Driving licence", d.licence], ["Login", "Phone number + one-time code"], ["Location sharing", "Only during a trip"], ["Carrier", `${COMPANY} S.L.`]]} />
+            </Panel>
+          </div>
+          <div className="flex flex-col gap-5">
+            <Panel title="Driver app setup" className="border border-border shadow-none!"><DriverSetup account={d.account} /></Panel>
+          </div>
+        </div>
+      )}
+      {tab === "trips" && tripTable}
+      {tab === "ratings" && (
+        <DataTable head={["Delivery", "Customer", "Rating", "Comment"]} isEmpty={rated.length === 0} empty="No ratings yet.">
+          {rated.map((t) => <Row key={t.id} onClick={() => go(`${BASE}/jobs/${t.id}`)}><Td className="font-bold text-heading">{t.ref}</Td><Td>{t.customer}</Td><Td><span className="inline-flex items-center gap-1 font-semibold"><Star size={13} className="fill-warning text-warning" />{t.rating!.stars}</span></Td><Td>“{t.rating!.text}”</Td></Row>)}
+        </DataTable>
+      )}
       {toast}
-    </PortalPage>
+    </DetailShell>
   )
 }
 
@@ -1213,13 +1670,13 @@ export function CarrierReport() {
   const expiring = s.vans.filter((v) => v.papers === "Expiring Soon")
   return (
     <PortalPage title="Your report card" sub="Only you and EXTRIA see this. A higher score means more job offers.">
+      <div className="grid grid-cols-4 gap-4">
+        <Stat label="Your score" value="94" sub="+2 since last month" subColor="var(--color-success)" pill="Out of 100" />
+        <Stat label="On-time deliveries" value="96%" sub="Last 90 days" />
+        <Stat label="Customer rating" value="★ 4.8" sub={`${rated.length} recent ratings`} />
+        <Stat label="Problems" value="2" sub="Per 100 deliveries" />
+      </div>
       <div className="grid grid-cols-3 gap-5">
-        <div className="flex flex-col items-center justify-center rounded-2xl bg-white p-6 preserve-2">
-          <div className="flex h-36 w-36 items-center justify-center rounded-full" style={{ background: `conic-gradient(var(--color-brand) ${94 * 3.6}deg, var(--color-neutral-bg) 0)` }}>
-            <div className="flex h-28 w-28 flex-col items-center justify-center rounded-full bg-white"><Text className="text-4xl font-extrabold text-heading">94</Text><Text className="text-xs text-muted">out of 100</Text></div>
-          </div>
-          <Text className="mt-4 text-sm font-semibold text-success">+2 since last month</Text>
-        </div>
         <Panel title="What makes your score" className="col-span-2">
           <div className="flex flex-col gap-4">
             {[["On-time deliveries", 96, "96%"], ["Accepts job offers", 91, "91%"], ["Few problems", 90, "2 per 100"], ["Customer ratings of your company", 96, "★ 4.8"], ["Documents up to date", expiring.length ? 80 : 100, expiring.length ? `${expiring.length} van’s papers expire soon` : "All valid"]].map(([k, v, t]) => (
@@ -1227,35 +1684,61 @@ export function CarrierReport() {
             ))}
           </div>
         </Panel>
+        <AIBox title="How to improve">{expiring.length ? `Renew the papers for van ${expiring[0].plate} before ${expiring[0].expiry}, and r` : "R"}eply to offers within 30 minutes — fast replies count for 15% of your score. Ask drivers to call ahead before arrival: it was the only comment in your last ratings.</AIBox>
       </div>
-      <Panel title="Latest customer ratings">
-        <DataTable head={["Delivery", "Customer", "Rating", "Comment", "Driver on the trip"]}>
-          {rated.map((j) => <Row key={j.id} onClick={() => go(`${BASE}/jobs/${j.id}`)}><Td className="font-bold text-heading">{j.ref}</Td><Td>{j.customer}</Td><Td><span className="inline-flex items-center gap-1 font-semibold"><Star size={13} className="fill-warning text-warning" />{j.rating!.stars}</span></Td><Td><span className="text-sm text-body">“{j.rating!.text}”</span></Td><Td>{j.driver}</Td></Row>)}
-        </DataTable>
-      </Panel>
-      <AIBox title="How to improve">{expiring.length ? `Renew the papers for van ${expiring[0].plate} before ${expiring[0].expiry}, and r` : "R"}eply to offers within 30 minutes — fast replies count for 15% of your score. Ask drivers to call ahead before arrival: it was the only comment in your last ratings.</AIBox>
+      <SubTitle>Latest customer ratings</SubTitle>
+      <DataTable head={["Delivery", "Customer", "Rating", "Comment", "Driver on the trip"]} isEmpty={rated.length === 0} empty="No ratings yet.">
+        {rated.map((j) => <Row key={j.id} onClick={() => go(`${BASE}/jobs/${j.id}`)}><Td className="font-bold text-heading">{j.ref}</Td><Td>{j.customer}</Td><Td><span className="inline-flex items-center gap-1 font-semibold"><Star size={13} className="fill-warning text-warning" />{j.rating!.stars}</span></Td><Td><span className="text-sm text-body">“{j.rating!.text}”</span></Td><Td>{j.driver}</Td></Row>)}
+      </DataTable>
     </PortalPage>
   )
 }
 
-/* ============================== Calls with EXTRIA ============================== */
+/* ============================== Calls (with EXTRIA and with your own drivers) ============================== */
 export function CarrierCalls() {
   const go = useNavigate()
   const s = useCarrier()
-  const [f, setF] = useState<"All" | "Missed">("All")
-  const list = s.calls.filter((c) => f === "All" || c.dir === "Missed")
+  const [f, setF] = useState<"All" | "With EXTRIA" | "With my drivers" | "Missed">("All")
+  const [q, setQ] = useState("")
+  const [pick, setPick] = useState(false)
+  const list = s.calls.filter((c) => (f === "All" || (f === "Missed" ? c.dir === "Missed" : f === "With EXTRIA" ? isExtria(c) : !isExtria(c))) && (!q.trim() || [c.who, c.topic, c.ref].join(" ").toLowerCase().includes(q.trim().toLowerCase())))
+  const again = (c: Call) => (isExtria(c) ? callExtria("Calling back", c.ref) : callDriver(c.who.split(" · ")[0], "Calling back", c.ref))
   return (
-    <PortalPage title="Calls" sub="Your calls with the EXTRIA team. Every call is recorded, written down and summarised." right={<Btn icon={<Phone size={14} />} onClick={() => callExtria()}>Call EXTRIA</Btn>}>
-      <Chips options={["All", "Missed"] as const} value={f} onChange={setF} />
+    <PortalPage title="Calls" sub="Your calls with the EXTRIA team and with your own drivers. Every call is recorded, written down and summarised."
+      right={<><Btn kind="outline" icon={<Phone size={14} />} onClick={() => setPick(true)}>Call a Driver</Btn><Btn icon={<Phone size={14} />} onClick={() => callExtria()}>Call EXTRIA</Btn></>}>
+      <div className="grid grid-cols-4 gap-4">
+        <Stat label="Calls this week" value={s.calls.length} sub="Recorded and summarised" />
+        <Stat label="With EXTRIA" value={s.calls.filter(isExtria).length} sub="Support and operations" onClick={() => setF("With EXTRIA")} />
+        <Stat label="With my drivers" value={s.calls.filter((c) => !isExtria(c)).length} sub="From this platform" onClick={() => setF("With my drivers")} />
+        <Stat label="Missed" value={s.calls.filter((c) => c.dir === "Missed").length} sub="Call back when you can" subColor="var(--color-danger)" onClick={() => setF("Missed")} />
+      </div>
+      <Toolbar>
+        <Chips options={["All", "With EXTRIA", "With my drivers", "Missed"] as const} value={f} onChange={setF} />
+        <SearchBox value={q} onChange={setQ} placeholder="Search by person, topic or delivery" />
+      </Toolbar>
       <DataTable head={["Direction", "With", "Topic", "Delivery", "Length", "When", ""]} isEmpty={list.length === 0} empty="No calls here.">
         {list.map((c) => (
           <Row key={c.id} onClick={() => go(`${BASE}/calls/${c.id}`)}>
             <Td><span className="inline-flex items-center gap-1.5">{c.dir === "Missed" ? <PhoneMissed size={14} className="text-danger" /> : c.dir === "Incoming" ? <PhoneIncoming size={14} className="text-success" /> : <PhoneOutgoing size={14} className="text-brand" />}{c.dir}</span></Td>
-            <Td>{c.who}</Td><Td className="font-semibold text-heading">{c.topic}</Td><Td>{c.ref || "—"}</Td><Td>{c.length}</Td><Td>{c.when}</Td>
-            <Td>{c.dir === "Missed" && <span onClick={(e) => e.stopPropagation()}><Btn kind="soft" onClick={() => callExtria("Calling back", c.ref)}>Call Back</Btn></span>}</Td>
+            <Td><div className="flex items-center gap-2">{isExtria(c) ? <div className="grid size-8 place-items-center rounded-full bg-brand text-white"><Phone size={13} /></div> : <Initials name={c.who.split(" · ")[0]} square={false} size={32} />}<TwoLine top={c.who.split(" · ")[0]} bottom={isExtria(c) ? "EXTRIA" : "Your driver"} /></div></Td>
+            <Td className="font-semibold text-heading">{c.topic}</Td><Td>{c.ref || "—"}</Td><Td>{c.length}</Td><Td>{c.when}</Td>
+            <Td>{c.dir === "Missed" && <span onClick={(e) => e.stopPropagation()}><Btn kind="soft" onClick={() => again(c)}>Call Back</Btn></span>}</Td>
           </Row>
         ))}
       </DataTable>
+      {pick && (
+        <Modal title="Call a driver" sub="Calls with your drivers are recorded and saved here, like calls with EXTRIA." onClose={() => setPick(false)} footer={<Btn kind="outline" onClick={() => setPick(false)}>Cancel</Btn>}>
+          <div className="flex flex-col gap-2">
+            {s.drivers.map((d) => (
+              <div key={d.name} className="flex items-center gap-3 rounded-xl border border-border p-3">
+                <Initials name={d.name} square={false} size={36} />
+                <div className="flex-1"><Text className="text-sm font-bold text-heading">{d.name}</Text><Text className="text-xs text-muted">{d.phone} · {d.account === "Active" ? d.status : "Still setting up the app"}</Text></div>
+                <Btn kind="soft" icon={<Phone size={14} />} onClick={() => { setPick(false); callDriver(d.name, "General") }}>Call</Btn>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
     </PortalPage>
   )
 }
@@ -1268,7 +1751,7 @@ export function CarrierCallDetail() {
   const [playing, setPlaying] = useState(false)
   const [pos, setPos] = useState(0)
   const [done, setDone] = useState<string[]>([])
-  const [tab, setTab] = useState<"Summary" | "Transcript">("Summary")
+  const [tab, setTab] = useState("summary")
   const total = c ? c.length.split(":").reduce((m, x) => m * 60 + Number(x), 0) : 0
   useEffect(() => {
     if (!playing) return
@@ -1276,27 +1759,45 @@ export function CarrierCallDetail() {
     return () => window.clearInterval(t)
   }, [playing, total])
   if (!c) return <PortalPage title="Call not found"><Btn className="w-fit" onClick={() => go(`${BASE}/calls`)}>Back to Calls</Btn></PortalPage>
+  const ext = isExtria(c)
+  const person = c.who.split(" · ")[0]
+  const again = () => (ext ? callExtria(c.dir === "Missed" ? "Calling back" : c.topic, c.ref) : callDriver(person, c.dir === "Missed" ? "Calling back" : c.topic, c.ref))
   return (
-    <PortalPage title={c.topic} sub={`${c.dir} call · ${c.who} · ${c.when}${c.ref ? " · " + c.ref : ""}`} right={<><Btn kind="outline" onClick={() => go(`${BASE}/calls`)}>← Calls</Btn><Btn icon={<Phone size={14} />} onClick={() => callExtria(c.dir === "Missed" ? "Calling back" : c.topic, c.ref)}>{c.dir === "Missed" ? "Call Back" : "Call Again"}</Btn></>}>
-      {c.dir !== "Missed" ? (
-        <div className="flex items-center gap-3 rounded-2xl bg-white p-4 preserve-2">
-          <Btn kind="soft" icon={playing ? <Pause size={14} /> : <Play size={14} />} onClick={() => { if (pos >= total) setPos(0); setPlaying(!playing) }}>{playing ? "Pause" : "Play Recording"}</Btn>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-shade-c7d7fd"><div className="h-full bg-brand transition-all" style={{ width: `${(pos / (total || 1)) * 100}%` }} /></div>
-          <Text className="w-20 text-right text-xs text-muted">{mmss(pos)} / {c.length}</Text>
-        </div>
-      ) : <div className="rounded-2xl bg-white p-4 text-sm text-muted preserve-2">No recording. The call was not answered.</div>}
-      <Chips options={["Summary", "Transcript"] as const} value={tab} onChange={setTab} />
-      {tab === "Summary" ? (
+    <DetailShell backLabel="Calls" onBack={() => go(`${BASE}/calls`)} crumb={c.topic} status={<Status value={c.dir === "Missed" ? "Missed" : "Completed"} />}
+      tabs={[["summary", "Summary"], ["transcript", "Transcript"]]} tab={tab} setTab={setTab}
+      actions={<Btn icon={<Phone size={14} />} onClick={again}>{c.dir === "Missed" ? "Call Back" : "Call Again"}</Btn>}
+      header={
         <div className="flex flex-col gap-4">
-          <AIBox title="Call summary">{c.summary}</AIBox>
-          {c.actions.length > 0 && (
-            <Panel title="Action points">
-              {c.actions.map((a) => <label key={a} className="flex items-center gap-2 py-1 text-sm text-body"><input type="checkbox" checked={done.includes(a)} onChange={() => setDone(done.includes(a) ? done.filter((x) => x !== a) : [...done, a])} /> {a}</label>)}
-            </Panel>
-          )}
+          <div className="flex items-center gap-5">
+            {ext ? <div className="grid size-16 place-items-center rounded-2xl bg-brand text-white"><Phone size={26} /></div> : <Initials name={person} square={false} size={64} />}
+            <div className="flex-1">
+              <Text as="h2" className="text-xl font-bold text-heading">{c.topic}</Text>
+              <Text className="mt-1 text-sm text-muted">{c.dir} call · {c.who}{c.ref ? " · " + c.ref : ""}</Text>
+            </div>
+            {[[c.length, "Length"], [c.when, "When"], [ext ? "EXTRIA" : "Your driver", "With"]].map(([v, k]) => (
+              <div key={k} className="rounded-xl bg-shade-eff6ff px-5 py-3 text-center"><Text className="text-lg font-extrabold text-brand">{v}</Text><Text className="text-xs font-semibold text-muted">{k}</Text></div>
+            ))}
+          </div>
+          {c.dir !== "Missed" ? (
+            <div className="flex items-center gap-3 rounded-xl bg-surface p-3">
+              <Btn kind="soft" icon={playing ? <Pause size={14} /> : <Play size={14} />} onClick={() => { if (pos >= total) setPos(0); setPlaying(!playing) }}>{playing ? "Pause" : "Play Recording"}</Btn>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-shade-c7d7fd"><div className="h-full bg-brand transition-all" style={{ width: `${(pos / (total || 1)) * 100}%` }} /></div>
+              <Text className="w-20 text-right text-xs text-muted">{mmss(pos)} / {c.length}</Text>
+            </div>
+          ) : <div className="rounded-xl bg-surface p-3 text-sm text-muted">No recording. The call was not answered.</div>}
         </div>
-      ) : (
-        <Panel>
+      }>
+      {tab === "summary" && (
+        <div className="grid grid-cols-3 gap-5">
+          <div className="col-span-2"><AIBox title="Call summary">{c.summary}</AIBox></div>
+          <Panel title="Action points" className="border border-border shadow-none!">
+            {c.actions.length === 0 && <Text className="text-sm text-muted">No action points.</Text>}
+            {c.actions.map((a) => <label key={a} className="flex items-center gap-2 py-1 text-sm text-body"><input type="checkbox" checked={done.includes(a)} onChange={() => setDone(done.includes(a) ? done.filter((x) => x !== a) : [...done, a])} /> {a}</label>)}
+          </Panel>
+        </div>
+      )}
+      {tab === "transcript" && (
+        <Panel className="border border-border shadow-none!">
           {c.lines.length === 0 ? <Text className="text-sm text-muted">No transcript.</Text> : (
             <div className="flex flex-col gap-3 text-sm text-body">
               {c.lines.map(([w, t], i) => w === "System" ? <Text key={i} className="text-center text-xs text-muted">{t}</Text> : <div key={i} className={w === "You" ? "ml-auto max-w-[75%] rounded-2xl bg-neutral-bg px-4 py-2.5" : "max-w-[75%] rounded-2xl border border-shade-c7d7fd bg-shade-f0f4ff px-4 py-2.5"}><b>{w}:</b> {t}</div>)}
@@ -1304,7 +1805,7 @@ export function CarrierCallDetail() {
           )}
         </Panel>
       )}
-    </PortalPage>
+    </DetailShell>
   )
 }
 

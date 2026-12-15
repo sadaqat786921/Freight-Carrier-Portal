@@ -95,6 +95,11 @@ const statusMap: Record<string, Variant> = {
   Low: "neutral",
   Off: "neutral",
   Paused: "neutral",
+  "New offer": "warning",
+  "Good match": "success",
+  "Not available today": "neutral",
+  "Upload your invoice": "warning",
+  "Delivery running": "neutral",
 }
 export function Status({ value, dot = true }: { value: string; dot?: boolean }) {
   return (
