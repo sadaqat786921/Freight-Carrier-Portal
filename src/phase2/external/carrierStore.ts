@@ -13,7 +13,7 @@ export type Job = {
   id: string; ref: string; from: string; to: string; customer: string; goods: string; category: string; needs: string
   pickup: string; deliverBy: string; price: number; expires?: number; docs: string[]
   van: string; driver: string; status: JobStatus; progress: number; eta: string; risk?: string; problem?: string
-  pickupSite: Site; dropSite: Site; room: Msg[]; cmr: [string, string][]
+  pickupSite: Site; dropSite: Site; room: Msg[]; cmr: [string, string][]; declined?: string; unread?: number
   pod?: { signedBy: string; time: string; photos: number }
   rating?: { stars: number; text: string }
   history: Hist[]
@@ -30,7 +30,7 @@ export type Call = { id: string; dir: "Outgoing" | "Incoming" | "Missed"; who: s
 export type Notif = { id: string; text: string; when: string; link: string; read: boolean }
 export type Van = { plate: string; type: string; capacity: string; papers: "Valid" | "Expiring Soon" | "Expired" | "Checking"; expiry: string; branded: boolean; status: "Available" | "On the Road" | "Not available today" | "Maintenance" }
 export type Driver = { name: string; phone: string; language: string; licence: string; account: "Active" | "Invited" | "ID Check"; status: "Available" | "On the Road" | "Off today"; trips: number }
-export type Login = { name: string; email: string; role: "Owner" | "Carrier dispatcher"; status: "Active" | "Invited" }
+export type Login = { name: string; email: string; phone?: string; role: "Owner" | "Carrier dispatcher"; status: "Active" | "Invited" | "Deactivated"; since?: string }
 export type Doc = { name: string; expiry: string; status: "Valid" | "Expiring Soon" | "Expired" | "Checking" | "Passed" }
 
 export const FEE = 3 // EXTRIA early-pay fee in %, set in admin Settings › Payments & Financing
@@ -48,7 +48,7 @@ const seedJobs: Job[] = [
   { id: "o2", ref: "EX-24091", from: "Valencia, ES", to: "Marseille, FR", customer: "Valencia Fresh Foods", goods: "Fresh citrus · 10 pallets · 5,200 kg", category: "Food (chilled, 4–8 °C)", needs: "Refrigerated van",
     pickup: "Wed 06:00", deliverBy: "Wed 18:00", price: 1240, expires: 118, docs: ["Health certificate", "Phytosanitary certificate", "CMR waybill"],
     van: "", driver: "", status: "Offer", progress: 0, eta: "", pickupSite: generic("Valencia Fresh Foods · Packing house"), dropSite: generic("Marché d’Intérêt National, Marseille"), room: [], cmr: [], history: [{ when: "Today 09:40", text: "Offer sent by EXTRIA" }] },
-  { id: "d1", ref: "EX-24081", from: "Barcelona, ES", to: "Lyon, FR", customer: "Iberia Pharma Labs", goods: "Medical devices · 4 pallets · 620 kg", category: "Pharma (2–8 °C)", needs: "Refrigerated van",
+  { id: "d1", unread: 2, ref: "EX-24081", from: "Barcelona, ES", to: "Lyon, FR", customer: "Iberia Pharma Labs", goods: "Medical devices · 4 pallets · 620 kg", category: "Pharma (2–8 °C)", needs: "Refrigerated van",
     pickup: "Today 08:00", deliverBy: "Today 16:30", price: 1190, docs: ["Commercial invoice", "Temperature log", "CMR waybill"],
     van: "7310 HJP", driver: "Carlos Romero", status: "On the Road", progress: 0.62, eta: "Today 16:05", risk: "Heavy traffic near Perpignan · about 25 min late",
     pickupSite: bcnPharma, dropSite: lyon,
@@ -93,6 +93,7 @@ const seedPayouts: Payout[] = [
 ]
 
 const seed = {
+  me: "Owner" as "Owner" | "Dispatcher",
   jobs: seedJobs,
   payouts: seedPayouts,
   extras: [
@@ -125,8 +126,8 @@ const seed = {
     { name: "Hugo Martín", phone: "+34 633 118 002", language: "Spanish", licence: "B · valid to 2031", account: "Active", status: "Off today", trips: 31 },
   ] as Driver[],
   logins: [
-    { name: "Lucía Navarro", email: "lucia@iberiaexpress.es", role: "Owner", status: "Active" },
-    { name: "Raúl Campos", email: "dispatch@iberiaexpress.es", role: "Carrier dispatcher", status: "Active" },
+    { name: "Lucía Navarro", email: "lucia@iberiaexpress.es", phone: "+34 600 118 421", role: "Owner", status: "Active", since: "Jan 2026" },
+    { name: "Marcos Vidal", email: "dispatch@iberiaexpress.es", phone: "+34 644 310 822", role: "Carrier dispatcher", status: "Active", since: "Mar 2026" },
   ] as Login[],
   docs: [
     { name: "Company registration", expiry: "Checked 11 Sep 2026", status: "Passed" },

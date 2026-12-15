@@ -30,7 +30,7 @@ export function CarrierApp() {
   const [t, setT] = useState(Date.now())
   useEffect(() => { if (!call) return; const i = setInterval(() => setT(Date.now()), 1000); return () => clearInterval(i) }, [call])
 
-  const offers = s.jobs.filter((j) => j.status === "Offer")
+  const offers = s.jobs.filter((j) => j.status === "Offer" && !j.declined)
   const running = s.jobs.filter((j) => j.status !== "Offer" && j.status !== "Delivered")
   const job = s.jobs.find((j) => j.id === jobId) || running[0]
   const offer = s.jobs.find((j) => j.id === jobId && j.status === "Offer")

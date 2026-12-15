@@ -46,21 +46,26 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 
 > **This repo is the Carrier Portal.** Signed in as Lucía Navarro (owner of Iberia Express Cargo S.L., lucia@iberiaexpress.es). It opens only the carrier side; the EXTRIA admin screens stay in the code but have no routes (`router/index.tsx`). Phone code for sign-in, sign-up and bank changes: 482193.
 >
+> Follows the agreed flow "Phase 2 · 03 · Carrier Website + Mobile App" (sidebar 1 Home, 2 Job Offers, 3 Active Deliveries, 4 Transport Room, 5 Vans, 6 Drivers and Team, 7 Payments (owner only), 8 Report Card, 9 Account and Documents) plus the AI-expansion items Live Tracking, Alerts and Calls. Two logins: Owner (lucia@iberiaexpress.es) and Carrier Dispatcher (dispatch@iberiaexpress.es, Marcos Vidal: no Payments, no bank account, can't change the office team).
+>
 > | Route | What it is |
 > |---|---|
-> | `/portal/carrier/login`, `/forgot` | Sign in (email, password, phone code) and reset password |
+> | `/portal/carrier/login`, `/forgot` | Sign in (email, password, phone code) and reset password. The email decides Owner or Dispatcher |
 > | `/portal/carrier/signup` | From the invitation: password, company, company papers (KYB), owner ID (KYC), bank account (must be in the company name), vans, checks |
-> | `/portal/carrier` | Jobs: new offers with time left, deliveries in progress and delivered, a banner when a payment needs action |
-> | `/portal/carrier/tracking` | Live Tracking: all the carrier's vans on a delivery on one map (on time, at risk, problem), with a card per delivery; click to open the delivery |
-> | `/portal/carrier/jobs/:id` | Offer: choose van (only valid, available vans) and driver (only drivers with a checked ID), accept or decline with a reason. Running or delivered: steps, live map, Transport Room, pickup and drop-off sites, driver and van (Add Driver / Change), CMR and proof of delivery, customer rating of the company, payment link, Report a Problem, Ask for an Extra, History |
-> | `/portal/carrier/fleet`, `/fleet/:kind/:id` | Vans, Drivers and Logins tabs. Van page (Overview, Trips, Vehicle Papers) and driver page (Overview with driver app setup, Trips, Trip Ratings), with **Call** to the driver |
-> | `/portal/carrier/fleet/van/new` | Add a van in 3 steps: van details (plate, type, maximum load) → vehicle papers (registration, ITV, insurance; the AI reads expiry dates) → check and add. The van shows Checking, then Valid |
-> | `/portal/carrier/fleet/driver/new` | Add a driver in 3 steps: details (name, mobile, app language) → check and send the SMS app invite → the driver finishes in the driver app (password, driving licence, ID check). Progress shows on the driver page |
-> | `/portal/carrier/payments`, `/payments/:id` | Payouts, Extras & Disputes, Branding Bonus. Payout page: upload invoice → if the customer already paid, full amount and no fee; otherwise **Pay me now** (fee 3%, EXTRIA pays from its balance or with Transcash) or **Wait** (full amount on the customer's due date). The choice can be changed until paid. On Hold: reply and upload the missing paper |
-> | `/portal/carrier/report` | Report card: score, what makes it, customer ratings with the driver on each trip, tips |
-> | `/portal/carrier/calls`, `/calls/:id` | Calls with EXTRIA and with the carrier's own drivers (Call buttons on the driver page, job page and Live Tracking; carriers never call customers): recording, summary, action points, transcript, Call Back for missed calls. **Call EXTRIA** in the header opens the live call bar (recorded notice, mute, hold, end) |
-> | `/portal/carrier/account` | Company, documents (upload new, AI reads expiry), bank account change (phone code, then waits for EXTRIA Finance approval; payouts go to the old account until then), password |
-> | `/portal/carrier-app` | Carrier phone app on the same data: offers, accept with van and driver, active delivery and Transport Room, report a problem, payments with Pay me now or Wait, call EXTRIA, report card |
+> | `/portal/carrier` | Home: stat tiles, Needs your attention (top alerts), vans on a small map, new offers, active deliveries |
+> | `/portal/carrier/offers` | Job Offers: new offers (time left, price, needs) and Declined with the reason |
+> | `/portal/carrier/deliveries` | Active Deliveries: Active and Delivered, search, progress, status |
+> | `/portal/carrier/jobs/:id` | Offer: choose van and driver (cards), accept or decline with a reason. Accepted job (admin-style page): Overview, Live Tracking (admin map), Transport Room, Pickup & Drop-off, Documents (CMR), History; Call driver, Call EXTRIA, Report a Problem, Ask for an Extra |
+> | `/portal/carrier/rooms`, `/rooms/:id` | Transport Room: one room per delivery, list with unread counts on the left, chat on the right, Call driver, Open Delivery |
+> | `/portal/carrier/tracking` | Live Tracking: all vans on a delivery on one map |
+> | `/portal/carrier/alerts` | Alerts built from the data: problems, late deliveries, no driver, offers ending, payments to do (owner), papers expiring, team setup. Filters by type; an alert clears itself when done |
+> | `/portal/carrier/calls`, `/calls/:id` | Calls with EXTRIA and with own drivers, recorded, summary, transcript, Call Back. Carriers never call customers |
+> | `/portal/carrier/fleet`, `/fleet/van/new`, `/fleet/van/:id` | Vans list; Add a van in 3 steps (details → papers, AI reads expiry → check and add); van page (Overview, Trips, Vehicle Papers) |
+> | `/portal/carrier/team`, `/team/driver/new`, `/team/driver/:id`, `/team/member/:id` | Drivers & Team: Drivers (own app login, setup progress, ratings, Call) and Office team (owner and dispatchers). Add a driver in 3 steps (details → SMS invite → driver finishes in the app). Team member page shows what the login can do; owner can resend the invite or turn the login off |
+> | `/portal/carrier/payments`, `/payments/:id` | Owner only. Payouts, Extras & Disputes, Branding Bonus; payout page with Pay me now (3%) or Wait, no fee when the customer already paid, On Hold reply, History |
+> | `/portal/carrier/report` | Report Card: score, what makes it, Branding Partner (kilometres and bonus statement), customer ratings with the driver on each trip |
+> | `/portal/carrier/account` | Company, documents (upload new, AI reads expiry), bank account change (owner only; phone code, then EXTRIA approval), password |
+> | `/portal/carrier-app` | Carrier phone app on the same data |
 >
 > Pages use the same parts as the Super Admin: stat tiles, toolbar with filter chips and search, tables, and detail pages (`DetailShell`: back bar, header card, tabs). The job page has the admin's Live Tracking tab with the same map.
 >
