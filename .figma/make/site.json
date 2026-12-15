@@ -1,0 +1,10 @@
+{
+  "description": "An AI-powered freight lead-generation and CRM platform designed for administrators to efficiently manage leads, automate outreach, and analyze performance.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

@@ -1,0 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,700;0,800;1,400&display=swap');
+@import './assets/style/index.css';
+
+@font-face {
+  font-family: 'Inter:Regular';
+  src: url('https://static.figma.com/font/Inter_1') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+}
+
+/* Shared control dimensions from the project's existing field and toggle styles. */
+@theme {
+  --spacing-control: calc(var(--spacing) * 11);
+  --spacing-control-inset: calc(var(--spacing) * 3.5);
+  --radius-control: calc(var(--spacing) * 2.5);
+  --radius-card: calc(var(--spacing) * 4);
+  --spacing-switch: calc(var(--spacing) * 10);
+  --spacing-switch-thumb: calc(var(--spacing) * 4);
+  --spacing-switch-inset: calc(var(--spacing) * 0.75);
+  --spacing-switch-travel: calc(var(--spacing) * 4.5);
+  --spacing-modal: calc(var(--spacing) * 110);
+  --spacing-modal-wide: calc(var(--spacing) * 120);
+  --tracking-field: 0.014em;
+}
+
+@utility h-switch {
+  height: calc(var(--spacing) * 5.5);
+}
+
+@utility border-control {
+  border-width: calc(var(--spacing) * 0.375);
+}
