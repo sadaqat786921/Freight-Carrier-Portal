@@ -20,6 +20,7 @@ export const router = createRouter([
     children: [
       { index: true, lazy: async () => ({ Component: (await C()).CarrierHome }) },
       { path: "jobs/:id", lazy: async () => ({ Component: (await C()).CarrierJob }) },
+      { path: "tracking", lazy: async () => ({ Component: (await C()).CarrierTracking }) },
       { path: "fleet", lazy: async () => ({ Component: (await C()).CarrierFleet }) },
       { path: "fleet/:kind/:id", lazy: async () => ({ Component: (await C()).CarrierFleetItem }) },
       { path: "payments", lazy: async () => ({ Component: (await C()).CarrierPayments }) },

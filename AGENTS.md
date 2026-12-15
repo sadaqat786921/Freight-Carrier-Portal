@@ -51,6 +51,7 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 > | `/portal/carrier/login`, `/forgot` | Sign in (email, password, phone code) and reset password |
 > | `/portal/carrier/signup` | From the invitation: password, company, company papers (KYB), owner ID (KYC), bank account (must be in the company name), vans, checks |
 > | `/portal/carrier` | Jobs: new offers with time left, deliveries in progress and delivered, a banner when a payment needs action |
+> | `/portal/carrier/tracking` | Live Tracking: all the carrier's vans on a delivery on one map (on time, at risk, problem), with a card per delivery; click to open the delivery |
 > | `/portal/carrier/jobs/:id` | Offer: choose van (only valid, available vans) and driver (only drivers with a checked ID), accept or decline with a reason. Running or delivered: steps, live map, Transport Room, pickup and drop-off sites, driver and van (Add Driver / Change), CMR and proof of delivery, customer rating of the company, payment link, Report a Problem, Ask for an Extra, History |
 > | `/portal/carrier/fleet`, `/fleet/:kind/:id` | Vans (papers, expiry, availability, EXTRIA branding), drivers (own app account and ID check, ratings on their trips), logins (owner, carrier dispatchers without payments) |
 > | `/portal/carrier/payments`, `/payments/:id` | Payouts, Extras & Disputes, Branding Bonus. Payout page: upload invoice → if the customer already paid, full amount and no fee; otherwise **Pay me now** (fee 3%, EXTRIA pays from its balance or with Transcash) or **Wait** (full amount on the customer's due date). The choice can be changed until paid. On Hold: reply and upload the missing paper |
@@ -59,7 +60,7 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 > | `/portal/carrier/account` | Company, documents (upload new, AI reads expiry), bank account change (phone code, then waits for EXTRIA Finance approval; payouts go to the old account until then), password |
 > | `/portal/carrier-app` | Carrier phone app on the same data: offers, accept with van and driver, active delivery and Transport Room, report a problem, payments with Pay me now or Wait, call EXTRIA, report card |
 >
-> Layout: the same left sidebar and top bar as the EXTRIA admin (`extria-*` classes): Main (Jobs, Calls), Fleet (Vans & Drivers, Report Card), Finance & Account (Payments, Account & Documents). Sign-in, forgot password and the invitation sign-up use the same split screen as the admin sign-in; the sign-up shows its steps on the left.
+> Layout: the same left sidebar and top bar as the EXTRIA admin (`extria-*` classes): Main (Jobs, Live Tracking, Calls), Fleet (Vans & Drivers, Report Card), Finance & Account (Payments, Account & Documents). Sign-in, forgot password and the invitation sign-up use the same split screen as the admin sign-in; the sign-up shows its steps on the left.
 >
 > Carrier data: `phase2/external/carrierStore.ts`. Pages: `phase2/external/carrier.tsx`. Phone app: `phase2/external/carrierApp.tsx`.
 

@@ -11,6 +11,7 @@ import Button from "@/components/ui/Button"
 import { AIBox, Bar, Btn, Chips, DataTable, Field, Initials, KV, Modal, Panel, Row, Status, Td, Timeline, TwoLine, inputCls, useToast } from "@/phase2/ui"
 import { CodeCheck, MiniMap, UploadBox } from "@/phase2/external/shell"
 import { slug } from "@/phase2/data"
+import { FleetMap } from "@/phase2/map"
 import cn from "@/utils/cn"
 import {
   FEE, carrierStore, eur, feeOf, notify, now, updateJob, updatePayout, useCarrier,
@@ -211,7 +212,7 @@ export function CarrierForgot() {
 
 /* ============================== Layout (same sidebar as the EXTRIA admin) ============================== */
 const NAV: { label: string; items: { to: string; text: string; icon: typeof Truck }[] }[] = [
-  { label: "Main", items: [{ to: "", text: "Jobs", icon: Package }, { to: "/calls", text: "Calls", icon: PhoneCall }] },
+  { label: "Main", items: [{ to: "", text: "Jobs", icon: Package }, { to: "/tracking", text: "Live Tracking", icon: MapPin }, { to: "/calls", text: "Calls", icon: PhoneCall }] },
   { label: "Fleet", items: [{ to: "/fleet", text: "Vans & Drivers", icon: Truck }, { to: "/report", text: "Report Card", icon: Award }] },
   { label: "Finance & Account", items: [{ to: "/payments", text: "Payments", icon: Wallet }, { to: "/account", text: "Account & Documents", icon: Building2 }] },
 ]
@@ -529,6 +530,43 @@ export function CarrierSignup() {
         </div>
       )}
     </AuthShell>
+  )
+}
+
+/* ============================== Live tracking (all your vans on the road) ============================== */
+export function CarrierTracking() {
+  const go = useNavigate()
+  const s = useCarrier()
+  const live = s.jobs.filter((j) => ["Assigned", "Picked Up", "On the Road"].includes(j.status))
+  const stateOf = (j: Job) => (j.problem ? "problem" : j.risk ? "delay" : "ok") as "problem" | "delay" | "ok"
+  const POS: [number, number][] = [[585, 345], [150, 495], [745, 228], [330, 400], [820, 175]]
+  return (
+    <PortalPage title="Live tracking" sub="All your vans on a delivery right now. Positions come from the driver app. Click a van to open its delivery.">
+      <div className="grid grid-cols-3 gap-5">
+        <div className="col-span-2">
+          <FleetMap height={560} onOpen={(id) => go(`${BASE}/jobs/${id}`)}
+            items={live.map((j, i) => ({
+              id: j.id, ref: j.ref, state: stateOf(j), pos: POS[i] || [500, 300],
+              label: `${j.van} · ${j.problem ? "Stopped" : j.status === "Assigned" ? "Waiting for pickup" : "ETA " + j.eta.replace(/^(Today|Tomorrow) /, "")}`,
+            }))} />
+        </div>
+        <div className="flex flex-col gap-3">
+          {live.length === 0 && <Panel><Text className="text-sm text-muted">No vans on a delivery right now.</Text></Panel>}
+          {live.map((j) => (
+            <button key={j.id} onClick={() => go(`${BASE}/jobs/${j.id}`)} className="rounded-2xl border border-border bg-white p-4 text-left transition hover:border-brand">
+              <div className="flex items-center justify-between gap-2">
+                <Text className="font-bold text-heading">{j.ref}</Text>
+                <Status value={j.problem ? "Problem" : j.risk ? "At Risk" : j.status} />
+              </div>
+              <Text className="mt-1 text-sm text-body">{j.from.split(",")[0]} → {j.to.split(",")[0]}</Text>
+              <Text className="mt-0.5 text-xs text-muted">Van {j.van} · {j.driver || "No driver yet"} · {j.status === "Assigned" ? `Pickup ${j.pickup}` : `Arriving ${j.eta}`}</Text>
+              {(j.problem || j.risk) && <Text className={cn("mt-2 text-xs font-semibold", j.problem ? "text-danger" : "text-shade-d97706")}>{j.problem || j.risk}</Text>}
+              <div className="mt-3"><Bar value={Math.round(j.progress * 100)} color={j.problem ? "var(--color-danger)" : j.risk ? "var(--color-warning)" : "var(--color-brand)"} /></div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </PortalPage>
   )
 }
 
