@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import { NavLink, Outlet, useNavigate, useParams } from "react-router"
+import { Outlet, useLocation, useNavigate, useParams } from "react-router"
 import {
   AlertTriangle, BadgeCheck, Bell, Camera, Check, CheckCircle2, ChevronDown, Clock, FileText, Landmark, LogOut, MapPin,
-  Mic, MicOff, Pause, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Play, Plus, Send, Star, Truck, Upload, UserPlus, Wallet,
+  Mic, MicOff, Package, PhoneCall, Award, Building2, Search, Smartphone, Pause, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Play, Plus, Send, Star, Truck, Upload, UserPlus, Wallet,
 } from "lucide-react"
 import Text from "@/components/ui/Text"
+import { notify as toast } from "@/components/ui/Toaster"
 import Logo from "@/components/common/Logo"
 import Button from "@/components/ui/Button"
 import { AIBox, Bar, Btn, Chips, DataTable, Field, Initials, KV, Modal, Panel, Row, Status, Td, Timeline, TwoLine, inputCls, useToast } from "@/phase2/ui"
-import { CodeCheck, MiniMap, PortalPage, Stepper, UploadBox } from "@/phase2/external/shell"
+import { CodeCheck, MiniMap, UploadBox } from "@/phase2/external/shell"
 import { slug } from "@/phase2/data"
 import cn from "@/utils/cn"
 import {
@@ -80,50 +81,95 @@ function CallBar() {
   )
 }
 
-/* ============================== Login & forgot password ============================== */
-function AuthCard({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+/* ============================== Sign-in pages (same split look as the admin sign-in) ============================== */
+const SIGNUP_STEPS: [string, string][] = [
+  ["Password", "Your login"],
+  ["Company", "Details from your call"],
+  ["Company papers", "Registration, licence, insurance"],
+  ["Owner ID", "ID card and selfie"],
+  ["Bank account", "Where we pay you"],
+  ["Vans", "At least one van"],
+]
+
+function AuthShell({ side, wide, children }: { side?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
-    <div className="flex h-full items-center justify-center overflow-auto bg-sidebar p-6">
-      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="w-28 rounded-lg bg-sidebar p-2"><Logo /></div>
-          <span className="rounded-md bg-brand-light px-2 py-0.5 text-[11px] font-bold tracking-wide text-brand">CARRIER</span>
+    <div className="flex h-full">
+      <div className={cn("hidden shrink-0 flex-col justify-between p-10 lg:flex", "bg-sidebar!", "preserve-25")}>
+        <div className="flex items-center gap-3">
+          <Logo />
+          <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white/70">CARRIER</span>
         </div>
-        <Text as="h1" className="text-2xl font-bold text-heading">{title}</Text>
-        <Text className="mt-1 text-sm text-muted">{sub}</Text>
-        <div className="mt-6 flex flex-col gap-4">{children}</div>
+        {side ?? (
+          <div>
+            <Text className={cn("text-white!", "preserve-39")}>Get job offers, run deliveries and get paid.</Text>
+            <Text className={cn("preserve-27")}>Accept jobs matched to your vans, follow every delivery with your drivers, and choose how you want to be paid.</Text>
+          </div>
+        )}
+        {side ? <span /> : (
+          <div className="flex gap-8">
+            {[["1 day", "Paid early with Pay me now"], ["No fee", "When the customer has paid"], ["EU", "Spain and the EU"]].map(([n, l]) => (
+              <div key={l}><Text className={cn("text-brand!", "preserve-40")}>{n}</Text><Text className={cn("preserve-41")}>{l}</Text></div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="flex flex-1 justify-center overflow-auto bg-white! p-8">
+        <div className={cn("my-auto", wide ? "w-full max-w-[560px]" : "preserve-29")}>
+          <div className="mb-8 lg:hidden"><Logo dark /></div>
+          {children}
+        </div>
       </div>
     </div>
   )
 }
 
+const AuthTitle = ({ title, sub }: { title: string; sub: string }) => (
+  <>
+    <Text className={cn("text-heading!", "preserve-30")}>{title}</Text>
+    <Text className={cn("text-muted!", "preserve-31")}>{sub}</Text>
+  </>
+)
+
 export function CarrierLogin() {
   const go = useNavigate()
   const [email, setEmail] = useState("lucia@iberiaexpress.es")
   const [pw, setPw] = useState("")
+  const [show, setShow] = useState(false)
   const [step, setStep] = useState(0)
   const [err, setErr] = useState("")
   return (
-    <AuthCard title="Sign in" sub="For carriers working with EXTRIA: owners and carrier dispatchers.">
+    <AuthShell>
       {step === 0 ? (
         <>
-          <Field label="Email"><input className={inputCls} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErr("") }} /></Field>
-          <Field label="Password"><input className={inputCls} type="password" value={pw} onChange={(e) => { setPw(e.target.value); setErr("") }} placeholder="Your password" /></Field>
-          {err && <Text className="text-sm font-semibold text-danger">{err}</Text>}
-          <Btn onClick={() => (!email.includes("@") ? setErr("Please enter your email.") : !pw ? setErr("Please enter your password.") : setStep(1))}>Sign In</Btn>
-          <div className="flex justify-between text-sm">
-            <button className="font-semibold text-brand" onClick={() => go(`${BASE}/forgot`)}>Forgot password?</button>
-            <button className="font-semibold text-muted" onClick={() => go(`${BASE}/signup`)}>First time? Use your invitation</button>
+          <AuthTitle title="Welcome back" sub="Sign in to your EXTRIA carrier account." />
+          <div className="flex flex-col gap-4">
+            <Field label="Email"><input className={inputCls} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErr("") }} /></Field>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <Text className="text-xs font-semibold uppercase tracking-wide text-body">Password</Text>
+                <button className="text-[13px] font-medium text-brand" onClick={() => go(`${BASE}/forgot`)}>Forgot password?</button>
+              </div>
+              <div className="relative">
+                <input className={inputCls + " pr-16"} type={show ? "text" : "password"} value={pw} onChange={(e) => { setPw(e.target.value); setErr("") }} placeholder="Your password" />
+                <button className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button>
+              </div>
+            </div>
+            <Btn className="mt-1 h-11 w-full justify-center" onClick={() => (!email.includes("@") ? setErr("Please enter your email.") : !pw ? setErr("Please enter your password.") : setStep(1))}>Sign In</Btn>
+            {err && <Text role="alert" className="text-sm font-semibold text-danger">{err}</Text>}
+          </div>
+          <div className="mt-6 rounded-xl bg-surface px-4 py-3 text-center text-sm text-body">
+            First time here? <button className="font-semibold text-brand" onClick={() => go(`${BASE}/signup`)}>Open your invitation</button>
           </div>
         </>
       ) : (
         <>
-          <Text className="text-sm text-body">For your safety we sent a code to the phone ending in 421.</Text>
+          <AuthTitle title="Check it’s you" sub="For your safety we sent a code to the phone ending in 421." />
           <CodeCheck to="your phone" onDone={() => go(BASE)} />
-          <button className="w-fit text-sm font-semibold text-muted" onClick={() => setStep(0)}>← Back</button>
+          <button className="mt-5 text-sm font-semibold text-muted hover:text-heading" onClick={() => setStep(0)}>← Use a different account</button>
         </>
       )}
-    </AuthCard>
+      <Text className={cn("text-shade-9ca3af!", "preserve-46")}>Carrier accounts are opened from an EXTRIA invitation.</Text>
+    </AuthShell>
   )
 }
 
@@ -132,91 +178,172 @@ export function CarrierForgot() {
   const [step, setStep] = useState(0)
   const [pw, setPw] = useState("")
   return (
-    <AuthCard title="Reset your password" sub="We send a code to your email to check it is you.">
+    <AuthShell>
       {step === 0 && (
         <>
-          <Field label="Email"><input className={inputCls} defaultValue="lucia@iberiaexpress.es" /></Field>
-          <CodeCheck to="your email" onDone={() => setStep(1)} />
+          <AuthTitle title="Reset your password" sub="We send a code to your email to check it is you." />
+          <div className="flex flex-col gap-4">
+            <Field label="Email"><input className={inputCls} defaultValue="lucia@iberiaexpress.es" /></Field>
+            <CodeCheck to="your email" onDone={() => setStep(1)} />
+          </div>
         </>
       )}
       {step === 1 && (
         <>
-          <Field label="New password"><input className={inputCls} type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="At least 8 characters" /></Field>
-          <Btn disabled={pw.length < 8} onClick={() => setStep(2)}>Save New Password</Btn>
+          <AuthTitle title="Choose a new password" sub="Use at least 8 characters." />
+          <div className="flex flex-col gap-4">
+            <Field label="New password"><input className={inputCls} type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="At least 8 characters" /></Field>
+            <Btn className="h-11 w-full justify-center" disabled={pw.length < 8} onClick={() => setStep(2)}>Save New Password</Btn>
+          </div>
         </>
       )}
       {step === 2 && (
-        <div className="flex flex-col items-start gap-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-success"><CheckCircle2 size={18} /> Your password was changed.</div>
-          <Btn onClick={() => go(`${BASE}/login`)}>Back to Sign In</Btn>
+        <div className="flex flex-col items-start gap-4">
+          <div className="grid size-14 place-items-center rounded-2xl bg-success-bg text-success"><CheckCircle2 size={28} /></div>
+          <AuthTitle title="Password changed" sub="You can now sign in with your new password." />
+          <Btn className="h-11 w-full justify-center" onClick={() => go(`${BASE}/login`)}>Back to Sign In</Btn>
         </div>
       )}
-      {step < 2 && <button className="w-fit text-sm font-semibold text-muted" onClick={() => go(`${BASE}/login`)}>← Back to sign in</button>}
-    </AuthCard>
+      {step < 2 && <button className="mt-6 text-sm font-semibold text-muted hover:text-heading" onClick={() => go(`${BASE}/login`)}>← Back to sign in</button>}
+    </AuthShell>
   )
 }
 
-/* ============================== Layout ============================== */
+/* ============================== Layout (same sidebar as the EXTRIA admin) ============================== */
+const NAV: { label: string; items: { to: string; text: string; icon: typeof Truck }[] }[] = [
+  { label: "Main", items: [{ to: "", text: "Jobs", icon: Package }, { to: "/calls", text: "Calls", icon: PhoneCall }] },
+  { label: "Fleet", items: [{ to: "/fleet", text: "Vans & Drivers", icon: Truck }, { to: "/report", text: "Report Card", icon: Award }] },
+  { label: "Finance & Account", items: [{ to: "/payments", text: "Payments", icon: Wallet }, { to: "/account", text: "Account & Documents", icon: Building2 }] },
+]
+const sectionOf = (path: string) => {
+  const seg = path.replace(BASE, "").split("/")[1] || ""
+  return NAV.flatMap((g) => g.items).find((i) => i.to === (seg ? "/" + seg : "")) || NAV[0].items[0]
+}
+
+/* Page frame used inside the layout: the page name sits in the top bar, like the admin pages. */
+function PortalPage({ title, sub, right, children }: { title: string; sub?: string; right?: ReactNode; children: ReactNode }) {
+  const loc = useLocation()
+  const isDetail = loc.pathname.replace(BASE, "").split("/").filter(Boolean).length > 1
+  return (
+    <div className="flex flex-col gap-5 p-6">
+      <div className="flex min-h-9 items-center justify-between gap-4">
+        <div>
+          {isDetail ? <Text as="h2" className="text-xl font-bold text-heading">{title}</Text> : <Text as="h2" className="sr-only">{title}</Text>}
+          {sub && <Text className={cn("text-sm text-muted", isDetail && "mt-0.5")}>{sub}</Text>}
+        </div>
+        {right && <div className="flex items-center gap-2">{right}</div>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
 export function CarrierLayout() {
   const go = useNavigate()
+  const loc = useLocation()
   const s = useCarrier()
   const [bell, setBell] = useState(false)
   const [menu, setMenu] = useState(false)
   const unread = s.notifs.filter((n) => !n.read).length
-  const nav: [string, string][] = [["", "Jobs"], ["/fleet", "Vans & Drivers"], ["/payments", "Payments"], ["/report", "Report Card"], ["/calls", "Calls"], ["/account", "Account & Documents"]]
+  const current = sectionOf(loc.pathname)
+  const badges: Record<string, number> = {
+    "": s.jobs.filter((j) => j.status === "Offer").length,
+    "/payments": s.payouts.filter((p) => ["Choose how to be paid", "Upload your invoice", "On Hold"].includes(p.status)).length,
+    "/calls": s.calls.filter((c) => c.dir === "Missed").length,
+  }
+  const close = () => { setBell(false); setMenu(false) }
   return (
-    <div className="flex h-full flex-col bg-canvas">
-      <header className="relative flex h-16 shrink-0 items-center gap-6 bg-sidebar px-6">
-        <div className="flex items-center gap-3">
-          <div className="w-28"><Logo /></div>
-          <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white/70">CARRIER</span>
-        </div>
-        <nav className="flex h-full items-center gap-1">
-          {nav.map(([to, text]) => (
-            <NavLink key={to} to={`${BASE}${to}`} end={to === ""}
-              className={({ isActive }) => cn("flex h-full items-center border-b-2 px-3 text-sm font-semibold transition-colors", isActive ? "border-brand text-white" : "border-transparent text-white/55 hover:text-white/85")}>
-              {text}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-4">
-          <Button onClick={() => callExtria()} className="flex h-9 items-center gap-2 rounded-lg bg-brand px-3 text-sm font-bold text-white hover:bg-brand-hover"><Phone size={15} /> Call EXTRIA</Button>
-          <Button aria-label="Notifications" onClick={() => { setBell(!bell); setMenu(false) }} className="relative text-white/60 hover:text-white">
-            <Bell size={18} />{unread > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{unread}</span>}
-          </Button>
-          <Button onClick={() => { setMenu(!menu); setBell(false) }} className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">LN</div>
-            <div className="text-left"><Text className="text-sm font-semibold text-white">Lucía Navarro</Text><Text className="text-xs text-white/45">{COMPANY} · Owner</Text></div>
-            <ChevronDown size={15} className="text-white/50" />
-          </Button>
-        </div>
-        {bell && (
-          <div className="absolute right-40 top-14 z-40 w-96 rounded-2xl border border-border bg-white p-2 shadow-xl">
-            <div className="flex items-center justify-between px-3 py-2">
-              <Text className="font-bold text-heading">Notifications</Text>
-              <button className="text-xs font-semibold text-brand" onClick={() => carrierStore.set((x) => ({ ...x, notifs: x.notifs.map((n) => ({ ...n, read: true })) }))}>Mark all as read</button>
+    <div className="extria-shell">
+      <aside className="extria-sidebar">
+        <div className="extria-logo-block"><Logo /></div>
+        <div className="extria-nav-section extria-nav-scroll">
+          {NAV.map((g) => (
+            <div key={g.label} className="extria-nav-group">
+              <Text className="extria-nav-label">{g.label}</Text>
+              <nav className="extria-nav">
+                {g.items.map(({ to, text, icon: Icon }) => {
+                  const active = current.to === to
+                  const count = badges[to] || 0
+                  return (
+                    <Button key={to} onClick={() => { close(); go(`${BASE}${to}`) }} className={active ? "extria-nav-item extria-nav-item--active" : "extria-nav-item"}>
+                      <Icon size={17} />
+                      {text}
+                      {count > 0 && <span className={active ? "extria-badge extria-badge--active" : to === "/calls" ? "extria-badge extria-badge--alert" : "extria-badge"}>{count}</span>}
+                    </Button>
+                  )
+                })}
+              </nav>
             </div>
-            {s.notifs.map((n) => (
-              <button key={n.id} onClick={() => { carrierStore.set((x) => ({ ...x, notifs: x.notifs.map((m) => (m.id === n.id ? { ...m, read: true } : m)) })); setBell(false); go(n.link) }}
-                className={cn("flex w-full gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface", !n.read && "bg-shade-f8faff")}>
-                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read ? "bg-transparent" : "bg-brand")} />
-                <span className="flex-1"><Text className="text-sm text-heading">{n.text}</Text><Text className="text-xs text-muted">{n.when}</Text></span>
-              </button>
-            ))}
+          ))}
+        </div>
+        <div className="extria-profile-area">
+          <div className="extria-profile-divider" />
+          <Button className={menu ? "extria-profile-btn extria-profile-btn--open" : "extria-profile-btn"} onClick={() => { setMenu(!menu); setBell(false) }}>
+            <div className="extria-avatar">LN</div>
+            <div className="extria-profile-text">
+              <Text className="extria-profile-name">Lucía Navarro</Text>
+              <Text className="extria-profile-role">Carrier owner</Text>
+            </div>
+            <ChevronDown size={14} className={`shrink-0 text-white/40 transition-transform ${menu ? "rotate-180" : ""}`} />
+          </Button>
+          {menu && (
+            <div className="extria-account-menu">
+              <Button className="extria-account-item" onClick={() => { close(); go(`${BASE}/account`) }}><Building2 size={15} /> Account & Documents</Button>
+              <Button className="extria-account-item" onClick={() => { close(); go("/portal/carrier-app") }}><Smartphone size={15} /> Carrier Phone App</Button>
+              <div className="extria-menu-divider" />
+              <Button className="extria-account-item extria-account-item--danger" onClick={() => { close(); go(`${BASE}/login`) }}><LogOut size={15} /> Log out</Button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <div className="extria-main">
+        <header className="extria-topbar">
+          <div className="extria-topbar-title"><Text as="h1" className="extria-page-title">{current.text}</Text></div>
+          <div className="preserve-265" />
+          <div className="extria-search-wrap">
+            <Search size={14} className="extria-search-icon" />
+            <input type="text" placeholder="Go to a section..." aria-label="Go to a section" className="extria-search-input"
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return
+                const q = e.currentTarget.value.trim().toLowerCase()
+                const hit = NAV.flatMap((g) => g.items).find((i) => i.text.toLowerCase().includes(q))
+                if (q && hit) { go(`${BASE}${hit.to}`); e.currentTarget.value = "" } else toast("No section matches that. Try Jobs, Payments or Calls.")
+              }} />
           </div>
-        )}
-        {menu && (
-          <div className="absolute right-6 top-14 z-40 w-60 rounded-2xl border border-border bg-white p-2 shadow-xl">
-            <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-heading hover:bg-surface" onClick={() => { setMenu(false); go(`${BASE}/account`) }}><Landmark size={15} /> Account & Documents</button>
-            <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-heading hover:bg-surface" onClick={() => { setMenu(false); go("/portal/carrier-app") }}><Phone size={15} /> Carrier Phone App</button>
-            <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-danger hover:bg-danger-bg" onClick={() => { setMenu(false); go(`${BASE}/login`) }}><LogOut size={15} /> Log Out</button>
+          <div className="relative">
+            <Button className="extria-bell-btn" aria-label="Notifications" onClick={() => { setBell(!bell); setMenu(false) }}>
+              <Bell size={18} />
+              {unread > 0 && <span className="extria-bell-dot" />}
+            </Button>
+            {bell && (
+              <div className="absolute right-0 top-11 z-40 w-96 rounded-2xl border border-border bg-white p-2 shadow-xl">
+                <div className="flex items-center justify-between px-3 py-2">
+                  <Text className="font-bold text-heading">Notifications</Text>
+                  <button className="text-xs font-semibold text-brand" onClick={() => carrierStore.set((x) => ({ ...x, notifs: x.notifs.map((n) => ({ ...n, read: true })) }))}>Mark all as read</button>
+                </div>
+                {s.notifs.map((n) => (
+                  <button key={n.id} onClick={() => { carrierStore.set((x) => ({ ...x, notifs: x.notifs.map((m) => (m.id === n.id ? { ...m, read: true } : m)) })); setBell(false); go(n.link) }}
+                    className={cn("flex w-full gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface", !n.read && "bg-shade-f8faff")}>
+                    <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read ? "bg-transparent" : "bg-brand")} />
+                    <span className="flex-1"><Text className="text-sm text-heading">{n.text}</Text><Text className="text-xs text-muted">{n.when}</Text></span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </header>
-      <main className="min-h-0 flex-1 overflow-auto" onClick={() => { if (bell) setBell(false); if (menu) setMenu(false) }}>
-        <Outlet />
-      </main>
-      <CallBar />
+          <Button className="extria-topbar-avatar" onClick={() => { setMenu(!menu); setBell(false) }}>LN</Button>
+          <div className="preserve-266">
+            <Button onClick={() => callExtria()} className={cn("flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2.5 text-sm font-bold text-white transition-all hover:bg-brand-hover", "preserve-264")}>
+              <Phone size={15} /> Call EXTRIA
+            </Button>
+          </div>
+        </header>
+        <main className="extria-content bg-canvas" onClick={() => { if (bell || menu) close() }}>
+          <Outlet />
+          <CallBar />
+        </main>
+      </div>
     </div>
   )
 }
@@ -231,123 +358,177 @@ export function CarrierSignup() {
   const [photos, setPhotos] = useState(false)
   const [iban, setIban] = useState("ES76 2100 0418 4502 0005 4410")
   const [holder, setHolder] = useState("Iberia Express Cargo S.L.")
-  const steps = ["Welcome", "Password", "Company", "Company papers", "Owner ID", "Bank account", "Vans", "Done"]
   const papers = ["Company registration", "Transport licence", "Goods-in-transit insurance"]
   const holderOk = holder.trim().toLowerCase().startsWith("iberia express cargo")
+  const done = step === 7
+  const Head = ({ title, sub }: { title: string; sub: string }) => (
+    <div className="mb-6">
+      <Text className="text-xs font-bold uppercase tracking-wide text-brand">Step {step} of {SIGNUP_STEPS.length}</Text>
+      <Text className="mt-1.5 text-2xl font-extrabold text-heading">{title}</Text>
+      <Text className="mt-1 text-sm leading-relaxed text-muted">{sub}</Text>
+    </div>
+  )
+  const Foot = ({ next, label = "Continue", disabled, icon }: { next?: () => void; label?: string; disabled?: boolean; icon?: ReactNode }) => (
+    <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
+      <Btn kind="outline" onClick={() => setStep(step - 1)}>Back</Btn>
+      {next && <Btn disabled={disabled} icon={icon} onClick={next}>{label}</Btn>}
+    </div>
+  )
+  const side = (
+    <div className="flex flex-col gap-8">
+      <div>
+        <Text className="text-[26px] font-extrabold leading-tight text-white">{done ? "You’re all set" : "Join the EXTRIA carrier network"}</Text>
+        <Text className="mt-2 text-sm leading-relaxed text-white/50">Invitation for {COMPANY} S.L. · lucia@iberiaexpress.es</Text>
+      </div>
+      <div className="flex flex-col">
+        {SIGNUP_STEPS.map(([name, hint], i) => {
+          const n = i + 1
+          const state = done || step > n ? "done" : step === n ? "now" : "next"
+          return (
+            <div key={name} className="flex gap-3">
+              <div className="flex flex-col items-center">
+                <div className={cn("grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold",
+                  state === "done" ? "bg-success text-white" : state === "now" ? "bg-brand text-white" : "bg-white/10 text-white/50")}>
+                  {state === "done" ? <Check size={15} /> : n}
+                </div>
+                {i < SIGNUP_STEPS.length - 1 && <div className={cn("my-1 h-6 w-px", state === "done" ? "bg-success/60" : "bg-white/15")} />}
+              </div>
+              <div className="pt-1">
+                <Text className={cn("text-sm font-semibold", state === "next" ? "text-white/50" : "text-white")}>{name}</Text>
+                <Text className="text-xs text-white/40">{hint}</Text>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
   return (
-    <div className="flex h-full flex-col overflow-auto bg-canvas">
-      <div className="flex h-16 shrink-0 items-center gap-3 bg-sidebar px-6"><div className="w-28"><Logo /></div><span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white/70">CARRIER SIGN-UP</span></div>
-      <div className="mx-auto w-full max-w-4xl p-8">
-        <Stepper steps={steps} at={step} />
-        <div className="mt-6 rounded-2xl bg-white p-8 preserve-2">
-          {step === 0 && (
-            <div className="flex flex-col gap-4">
-              <Text className="text-2xl font-bold text-heading">Welcome to the EXTRIA network, Lucía</Text>
-              <Text className="text-sm leading-relaxed text-body">EXTRIA invited Iberia Express Cargo to join as a carrier. Finish these steps to start receiving job offers. Your answers from the onboarding call are already filled in.</Text>
-              <Btn className="w-fit" onClick={() => setStep(1)}>Start</Btn>
+    <AuthShell side={side} wide>
+      {step === 0 && (
+        <div>
+          <span className="rounded-full bg-brand-light px-3 py-1 text-xs font-bold text-brand">You’re invited</span>
+          <Text className="mt-4 text-[28px] font-extrabold leading-tight text-heading">Welcome to EXTRIA, Lucía</Text>
+          <Text className="mt-2 text-sm leading-relaxed text-body">EXTRIA invited {COMPANY} S.L. to join as a carrier. Finish these steps to start receiving job offers. Your answers from the onboarding call are already filled in.</Text>
+          <div className="mt-6 rounded-2xl border border-border p-5">
+            <Text className="text-xs font-bold uppercase tracking-wide text-muted">Have these ready</Text>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              {([[FileText, "Company papers", "Registration, licence, insurance"], [Camera, "Your ID card", "And a phone for a selfie"], [Landmark, "Company bank account", "IBAN in the company’s name"], [Truck, "Van papers", "For at least one van"]] as const).map(([Icon, t, d]) => (
+                <div key={t} className="flex gap-3 rounded-xl bg-surface p-3">
+                  <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-brand"><Icon size={17} /></div>
+                  <div><Text className="text-sm font-semibold text-heading">{t}</Text><Text className="text-xs text-muted">{d}</Text></div>
+                </div>
+              ))}
             </div>
-          )}
-          {step === 1 && (
-            <div className="flex flex-col gap-4">
-              <Text className="text-xl font-bold text-heading">Create your password</Text>
-              <Field label="Email"><input className={inputCls} defaultValue="lucia@iberiaexpress.es" disabled /></Field>
-              <Field label="Password"><input type="password" className={inputCls} defaultValue="secretpass" /></Field>
-              <label className="flex items-center gap-2 text-sm text-body"><input type="checkbox" defaultChecked /> I accept the Carrier Terms</label>
-              <CodeCheck to="your email" onDone={() => setStep(2)} />
-            </div>
-          )}
-          {step === 2 && (
-            <div className="flex flex-col gap-4">
-              <Text className="text-xl font-bold text-heading">Company details</Text>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Company"><input className={inputCls} defaultValue="Iberia Express Cargo S.L." /></Field>
-                <Field label="Tax number (CIF)"><input className={inputCls} defaultValue="B-87451230" /></Field>
-                <Field label="Base"><input className={inputCls} defaultValue="Madrid, Spain" /></Field>
-                <Field label="Service area"><input className={inputCls} defaultValue="Spain, France, Germany" /></Field>
-                <Field label="Vehicle types"><input className={inputCls} defaultValue="Van, Light Commercial, Refrigerated" /></Field>
-                <Field label="Office phone"><input className={inputCls} defaultValue="+34 910 552 140" /></Field>
+          </div>
+          <Btn className="mt-8 h-11 w-full justify-center" onClick={() => setStep(1)}>Start</Btn>
+          <Text className="mt-4 text-center text-xs text-muted">Already have an account? <button className="font-semibold text-brand" onClick={() => go(`${BASE}/login`)}>Sign in</button></Text>
+        </div>
+      )}
+      {step === 1 && (
+        <div>
+          <Head title="Create your password" sub="You sign in with your email and this password. We then send a code to your phone each time." />
+          <div className="flex flex-col gap-4">
+            <Field label="Email"><input className={inputCls} defaultValue="lucia@iberiaexpress.es" disabled /></Field>
+            <Field label="Password"><input type="password" className={inputCls} defaultValue="secretpass" /></Field>
+            <label className="flex items-center gap-2 text-sm text-body"><input type="checkbox" defaultChecked /> I accept the Carrier Terms</label>
+            <CodeCheck to="your email" onDone={() => setStep(2)} />
+          </div>
+          <Foot />
+        </div>
+      )}
+      {step === 2 && (
+        <div>
+          <Head title="Company details" sub="Filled in from your onboarding call. Please check them." />
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Company"><input className={inputCls} defaultValue="Iberia Express Cargo S.L." /></Field>
+            <Field label="Tax number (CIF)"><input className={inputCls} defaultValue="B-87451230" /></Field>
+            <Field label="Base"><input className={inputCls} defaultValue="Madrid, Spain" /></Field>
+            <Field label="Office phone"><input className={inputCls} defaultValue="+34 910 552 140" /></Field>
+            <Field label="Service area"><input className={inputCls} defaultValue="Spain, France, Germany" /></Field>
+            <Field label="Vehicle types"><input className={inputCls} defaultValue="Van, Light Commercial, Refrigerated" /></Field>
+          </div>
+          <Foot next={() => setStep(3)} label="Looks Right" />
+        </div>
+      )}
+      {step === 3 && (
+        <div>
+          <Head title="Company papers" sub="The AI reads the expiry dates and reminds you 30 and 7 days before they run out." />
+          <div className="flex flex-col gap-3">
+            {papers.map((n) => <UploadBox key={n} label={n} done={up[n]} onDone={() => setUp({ ...up, [n]: true })} />)}
+          </div>
+          <Foot next={() => setStep(4)} disabled={papers.some((p) => !up[p])} />
+        </div>
+      )}
+      {step === 4 && (
+        <div>
+          <Head title="Owner ID check" sub="A photo of your ID card or passport and a selfie. We check they match." />
+          <div className="grid grid-cols-2 gap-4">
+            {["ID card or passport", "Selfie"].map((n) => (
+              <div key={n} className={cn("flex h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed", photos ? "border-shade-a7f3d0 bg-shade-ecfdf5 text-success" : "border-border bg-surface text-muted")}>
+                {photos ? <CheckCircle2 size={26} /> : <Camera size={26} />}<Text className="text-sm font-semibold">{n}{photos ? " · taken" : ""}</Text>
               </div>
-              <div className="flex gap-2"><Btn kind="outline" onClick={() => setStep(1)}>Back</Btn><Btn onClick={() => setStep(3)}>Looks Right</Btn></div>
+            ))}
+          </div>
+          {photos ? <Foot next={() => setStep(5)} /> : <Foot next={() => setPhotos(true)} label="Take Photos" icon={<Camera size={14} />} />}
+        </div>
+      )}
+      {step === 5 && (
+        <div>
+          <Head title="Bank account for your payouts" sub="The account must be in the company’s name. We check the owner of the account matches your company." />
+          <div className="flex flex-col gap-4">
+            <Field label="IBAN"><input className={inputCls} value={iban} onChange={(e) => setIban(e.target.value)} /></Field>
+            <Field label="Account holder"><input className={inputCls} value={holder} onChange={(e) => setHolder(e.target.value)} /></Field>
+            <div className={cn("flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold", holderOk ? "bg-success-bg text-shade-15803d" : "bg-danger-bg text-danger")}>
+              {holderOk ? <><CheckCircle2 size={16} /> The account holder matches {COMPANY} S.L.</> : <><AlertTriangle size={16} /> The account holder must be the company. Please use the company’s bank account.</>}
             </div>
-          )}
-          {step === 3 && (
-            <div className="flex flex-col gap-3">
-              <Text className="text-xl font-bold text-heading">Company papers (KYB)</Text>
-              <Text className="text-sm text-muted">The AI reads the expiry dates and reminds you 30 and 7 days before they run out.</Text>
-              {papers.map((n) => <UploadBox key={n} label={n} done={up[n]} onDone={() => setUp({ ...up, [n]: true })} />)}
-              <div className="mt-2 flex gap-2"><Btn kind="outline" onClick={() => setStep(2)}>Back</Btn><Btn disabled={papers.some((p) => !up[p])} onClick={() => setStep(4)}>Continue</Btn></div>
-            </div>
-          )}
-          {step === 4 && (
-            <div className="flex flex-col gap-4">
-              <Text className="text-xl font-bold text-heading">Owner ID check (KYC)</Text>
-              <Text className="text-sm text-muted">A photo of your ID card or passport and a selfie. We check they match.</Text>
-              <div className="grid grid-cols-2 gap-3">
-                {["ID card or passport", "Selfie"].map((n) => (
-                  <div key={n} className={cn("flex h-36 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed", photos ? "border-shade-a7f3d0 bg-shade-ecfdf5 text-success" : "border-border text-muted")}>
-                    {photos ? <CheckCircle2 size={24} /> : <Camera size={24} />}<Text className="text-sm font-semibold">{n}{photos ? " · taken" : ""}</Text>
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <Btn kind="outline" onClick={() => setStep(3)}>Back</Btn>
-                {photos ? <Btn onClick={() => setStep(5)}>Continue</Btn> : <Btn icon={<Camera size={14} />} onClick={() => setPhotos(true)}>Take Photos</Btn>}
-              </div>
-            </div>
-          )}
-          {step === 5 && (
-            <div className="flex flex-col gap-4">
-              <Text className="text-xl font-bold text-heading">Bank account for your payouts</Text>
-              <Text className="text-sm text-muted">The account must be in the company’s name. We check the owner of the account matches your company.</Text>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="IBAN"><input className={inputCls} value={iban} onChange={(e) => setIban(e.target.value)} /></Field>
-                <Field label="Account holder"><input className={inputCls} value={holder} onChange={(e) => setHolder(e.target.value)} /></Field>
-              </div>
-              <div className={cn("rounded-xl px-4 py-3 text-sm font-semibold", holderOk ? "bg-success-bg text-shade-15803d" : "bg-danger-bg text-danger")}>
-                {holderOk ? "✓ The account holder matches Iberia Express Cargo S.L." : "The account holder must be the company. Please use the company’s bank account."}
-              </div>
-              <div className="flex gap-2"><Btn kind="outline" onClick={() => setStep(4)}>Back</Btn><Btn disabled={!holderOk || iban.replace(/\s/g, "").length < 15} onClick={() => setStep(6)}>Continue</Btn></div>
-            </div>
-          )}
-          {step === 6 && (
-            <div className="flex flex-col gap-4">
-              <Text className="text-xl font-bold text-heading">Add your vans</Text>
-              <Text className="text-sm text-muted">You need at least one van to receive jobs. You can add more and add your drivers later.</Text>
-              {vans.map((v, i) => (
-                <div key={i} className="grid grid-cols-4 items-end gap-3">
+          </div>
+          <Foot next={() => setStep(6)} disabled={!holderOk || iban.replace(/\s/g, "").length < 15} />
+        </div>
+      )}
+      {step === 6 && (
+        <div>
+          <Head title="Add your vans" sub="You need at least one van to receive jobs. You can add more vans and your drivers later." />
+          <div className="flex flex-col gap-4">
+            {vans.map((v, i) => (
+              <div key={i} className="rounded-2xl border border-border p-4">
+                <Text className="mb-3 text-sm font-bold text-heading">Van {i + 1}</Text>
+                <div className="grid grid-cols-3 gap-3">
                   <Field label="Plate"><input className={inputCls} value={v} onChange={(e) => setVans(vans.map((x, j) => (j === i ? e.target.value : x)))} placeholder="e.g. 7310 HJP" /></Field>
                   <Field label="Type"><select className={inputCls}><option>Light Commercial</option><option>Refrigerated van</option><option>Van</option><option>Box truck</option></select></Field>
                   <Field label="Max load"><input className={inputCls} defaultValue="3.5 t" /></Field>
-                  <UploadBox label="Vehicle papers" done={!!v.trim()} hint="Tap to upload" />
                 </div>
-              ))}
-              <Btn kind="outline" className="w-fit" icon={<Plus size={14} />} onClick={() => setVans([...vans, ""])}>Add Another Van</Btn>
-              <div className="flex gap-2">
-                <Btn kind="outline" onClick={() => setStep(5)}>Back</Btn>
-                <Btn disabled={!vans.some((v) => v.trim())} onClick={() => { setStep(7); setChecking(true); window.setTimeout(() => setChecking(false), 1800) }}>Finish</Btn>
+                <div className="mt-3"><UploadBox label="Vehicle papers" done={!!v.trim()} hint="Tap to upload" /></div>
               </div>
-            </div>
-          )}
-          {step === 7 && checking && (
-            <div className="flex flex-col gap-3">
-              <Text className="text-xl font-bold text-heading">Checking your papers…</Text>
-              {["Company registration and owners", "Owner ID and selfie", "Sanctions lists", "Transport licence and insurance", "Bank account owner"].map((n) => (
-                <div key={n} className="flex items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm text-body"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />{n}</div>
-              ))}
-              <Text className="text-xs text-muted">Until every check passes, the account stays inactive and gets no job offers.</Text>
-            </div>
-          )}
-          {step === 7 && !checking && (
-            <div className="flex flex-col items-center gap-3 py-4 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success-bg text-success"><BadgeCheck size={32} /></div>
-              <Text className="text-2xl font-bold text-heading">You’re verified and active</Text>
-              <Text className="max-w-md text-sm text-muted">Job offers arrive by notification and email. Next, add your drivers (each gets their own app login and ID check) and a dispatcher login for your office.</Text>
-              <div className="flex gap-2"><Btn kind="outline" onClick={() => go(`${BASE}/fleet`)}>Add Drivers</Btn><Btn onClick={() => go(BASE)}>Go to Jobs</Btn></div>
-            </div>
-          )}
+            ))}
+            <Btn kind="outline" className="w-fit" icon={<Plus size={14} />} onClick={() => setVans([...vans, ""])}>Add Another Van</Btn>
+          </div>
+          <Foot next={() => { setStep(7); setChecking(true); window.setTimeout(() => setChecking(false), 1800) }} label="Finish" disabled={!vans.some((v) => v.trim())} />
         </div>
-      </div>
-    </div>
+      )}
+      {step === 7 && checking && (
+        <div>
+          <Text className="text-2xl font-extrabold text-heading">Checking your papers…</Text>
+          <Text className="mt-1 text-sm text-muted">Until every check passes, the account stays inactive and gets no job offers.</Text>
+          <div className="mt-6 flex flex-col gap-2">
+            {["Company registration and owners", "Owner ID and selfie", "Sanctions lists", "Transport licence and insurance", "Bank account owner"].map((n) => (
+              <div key={n} className="flex items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm text-body"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />{n}</div>
+            ))}
+          </div>
+        </div>
+      )}
+      {step === 7 && !checking && (
+        <div className="flex flex-col items-center text-center">
+          <div className="grid size-16 place-items-center rounded-full bg-success-bg text-success"><BadgeCheck size={32} /></div>
+          <Text className="mt-4 text-2xl font-extrabold text-heading">You’re verified and active</Text>
+          <Text className="mt-2 max-w-md text-sm leading-relaxed text-muted">Job offers arrive by notification and email. Next, add your drivers (each gets their own app login and ID check) and a dispatcher login for your office.</Text>
+          <div className="mt-6 flex w-full gap-3">
+            <Btn kind="outline" className="h-11 flex-1 justify-center" onClick={() => go(`${BASE}/fleet`)}>Add Drivers</Btn>
+            <Btn className="h-11 flex-1 justify-center" onClick={() => go(BASE)}>Go to Jobs</Btn>
+          </div>
+        </div>
+      )}
+    </AuthShell>
   )
 }
 

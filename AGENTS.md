@@ -59,6 +59,8 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 > | `/portal/carrier/account` | Company, documents (upload new, AI reads expiry), bank account change (phone code, then waits for EXTRIA Finance approval; payouts go to the old account until then), password |
 > | `/portal/carrier-app` | Carrier phone app on the same data: offers, accept with van and driver, active delivery and Transport Room, report a problem, payments with Pay me now or Wait, call EXTRIA, report card |
 >
+> Layout: the same left sidebar and top bar as the EXTRIA admin (`extria-*` classes): Main (Jobs, Calls), Fleet (Vans & Drivers, Report Card), Finance & Account (Payments, Account & Documents). Sign-in, forgot password and the invitation sign-up use the same split screen as the admin sign-in; the sign-up shows its steps on the left.
+>
 > Carrier data: `phase2/external/carrierStore.ts`. Pages: `phase2/external/carrier.tsx`. Phone app: `phase2/external/carrierApp.tsx`.
 
 EXTRIA is a freight platform for Spain and the EU. The internal team finds shippers and transport providers, and wins or onboards them in the Pipeline. Then they run deliveries between customers and carriers, with an AI helper. People always make the final decision.
