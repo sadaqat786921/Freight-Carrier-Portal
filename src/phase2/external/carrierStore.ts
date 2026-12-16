@@ -28,6 +28,9 @@ export type Payout = {
 export type Extra = { id: string; ref: string; kind: string; amount: number; text: string; status: "Sent" | "Accepted" | "Rejected"; when: string; answer?: string }
 export type Call = { id: string; dir: "Outgoing" | "Incoming" | "Missed"; who: string; topic: string; ref: string; length: string; when: string; summary: string; lines: [string, string][]; actions: string[] }
 export type Notif = { id: string; text: string; when: string; link: string; read: boolean }
+export type BrandStatus = "Applied" | "Approved" | "Wrap booked" | "Photos sent" | "Branded" | "Declined"
+export type BrandApp = { id: string; plate: string; kmMonth: number; status: BrandStatus; applied: string; wrap?: { date: string; place: string }; reason?: string; photos: number; history: Hist[] }
+export type BrandStatement = { id: string; month: string; vans: [string, number][]; rate: number; bonus: number; status: "Being paid" | "Paid" | "Disputed" | "Adjusted"; dispute?: string; answer?: string; history: Hist[] }
 export type Van = { plate: string; type: string; capacity: string; papers: "Valid" | "Expiring Soon" | "Expired" | "Checking"; expiry: string; branded: boolean; status: "Available" | "On the Road" | "Not available today" | "Maintenance" }
 export type Driver = { name: string; phone: string; language: string; licence: string; account: "Active" | "Invited" | "ID Check"; status: "Available" | "On the Road" | "Off today"; trips: number }
 export type Login = { name: string; email: string; phone?: string; role: "Owner" | "Carrier dispatcher"; status: "Active" | "Invited" | "Deactivated"; since?: string }
@@ -120,6 +123,18 @@ const seed = {
     { plate: "7310 HJP", type: "Refrigerated van", capacity: "3.5 t · 2–8 °C", papers: "Valid", expiry: "12 Mar 2027", branded: true, status: "On the Road" },
     { plate: "1209 GTR", type: "Van", capacity: "1.2 t", papers: "Expiring Soon", expiry: "15 Dec 2026", branded: false, status: "Available" },
   ] as Van[],
+  brandApps: [
+    { id: "b1", plate: "1209 GTR", kmMonth: 6500, status: "Wrap booked", applied: "2 Dec 2026", wrap: { date: "Fri 19 Dec, 09:00", place: "SignFleet Wraps, Calle de Alcalá 410, Madrid" }, photos: 0,
+      history: [{ when: "2 Dec 10:14", text: "You applied for EXTRIA branding" }, { when: "3 Dec 16:02", text: "Approved by EXTRIA (Elena Ruiz)" }, { when: "3 Dec 16:05", text: "Wrap booked: Fri 19 Dec, 09:00 at SignFleet Wraps, Madrid" }] },
+    { id: "b0", plate: "4821 KLM", kmMonth: 9800, status: "Branded", applied: "4 Feb 2026", photos: 4, history: [{ when: "4 Feb", text: "You applied" }, { when: "5 Feb", text: "Approved by EXTRIA" }, { when: "12 Feb", text: "Wrapped, photos sent" }, { when: "13 Feb", text: "Branding confirmed. Kilometres count from today." }] },
+    { id: "bx", plate: "7310 HJP", kmMonth: 8600, status: "Branded", applied: "4 Feb 2026", photos: 4, history: [{ when: "4 Feb", text: "You applied" }, { when: "5 Feb", text: "Approved by EXTRIA" }, { when: "12 Feb", text: "Wrapped, photos sent" }, { when: "13 Feb", text: "Branding confirmed. Kilometres count from today." }] },
+  ] as BrandApp[],
+  brandStatements: [
+    { id: "s11", month: "November 2026", vans: [["4821 KLM", 9820], ["7310 HJP", 8600]], rate: 0.04, bonus: 736.8, status: "Being paid", history: [{ when: "1 Dec", text: "Statement sent" }] },
+    { id: "s10", month: "October 2026", vans: [["4821 KLM", 9105], ["7310 HJP", 8000]], rate: 0.04, bonus: 684.2, status: "Paid", history: [{ when: "1 Nov", text: "Statement sent" }, { when: "15 Nov", text: "Paid to CaixaBank · 4410" }] },
+    { id: "s09", month: "September 2026", vans: [["4821 KLM", 8420], ["7310 HJP", 8247]], rate: 0.04, bonus: 666.68, status: "Adjusted", dispute: "GPS was off on 7310 HJP for two days (12–13 Sep). We drove about 365 km more.", answer: "Checked against the driver app trips. 365 km added (+€14.60).",
+      history: [{ when: "1 Oct", text: "Statement sent: €652.08" }, { when: "3 Oct", text: "You disputed: GPS was off on 7310 HJP for two days" }, { when: "6 Oct", text: "EXTRIA adjusted: +365 km, +€14.60. New total €666.68" }, { when: "15 Oct", text: "Paid to CaixaBank · 4410" }] },
+  ] as BrandStatement[],
   drivers: [
     { name: "Carlos Romero", phone: "+34 611 204 118", language: "Spanish", licence: "C1 · valid to 2029", account: "Active", status: "On the Road", trips: 64 },
     { name: "Andrei Popa", phone: "+34 622 900 413", language: "Romanian", licence: "C1 · valid to 2028", account: "Active", status: "Available", trips: 51 },
@@ -159,6 +174,9 @@ export const updateJob = (id: string, patch: Partial<Job>, text?: string) =>
 /** Update one payout and add a line to its history. */
 export const updatePayout = (id: string, patch: Partial<Payout>, text?: string) =>
   carrierStore.set((s) => ({ ...s, payouts: s.payouts.map((p) => (p.id === id ? { ...p, ...patch, history: text ? [...p.history, { when: `Today ${now()}`, text }] : p.history } : p)) }))
+
+export const updateBrandApp = (id: string, patch: Partial<BrandApp>, text?: string) =>
+  carrierStore.set((s) => ({ ...s, brandApps: s.brandApps.map((b) => (b.id === id ? { ...b, ...patch, history: text ? [...b.history, { when: `Today ${now()}`, text }] : b.history } : b)) }))
 
 export const notify = (text: string, link: string) =>
   carrierStore.set((s) => ({ ...s, notifs: [{ id: "n" + Date.now(), text, when: "Just now", link, read: false }, ...s.notifs] }))

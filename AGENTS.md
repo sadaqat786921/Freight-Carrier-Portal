@@ -46,7 +46,7 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 
 > **This repo is the Carrier Portal.** Signed in as Lucía Navarro (owner of Iberia Express Cargo S.L., lucia@iberiaexpress.es). It opens only the carrier side; the EXTRIA admin screens stay in the code but have no routes (`router/index.tsx`). Phone code for sign-in, sign-up and bank changes: 482193.
 >
-> Follows the agreed flow "Phase 2 · 03 · Carrier Website + Mobile App" (sidebar 1 Home, 2 Job Offers, 3 Active Deliveries, 4 Transport Room, 5 Vans, 6 Drivers and Team, 7 Payments (owner only), 8 Report Card, 9 Account and Documents) plus the AI-expansion items Live Tracking, Alerts and Calls. Two logins: Owner (lucia@iberiaexpress.es) and Carrier Dispatcher (dispatch@iberiaexpress.es, Marcos Vidal: no Payments, no bank account, can't change the office team).
+> Follows the agreed flow "Phase 2 · 03 · Carrier Website + Mobile App" (sidebar 1 Home, 2 Job Offers, 3 Active Deliveries, 4 Transport Room, 5 Vans, 6 Drivers and Team, Branding Partner (owner only, client request), 7 Payments (owner only), 8 Report Card, 9 Account and Documents) plus the AI-expansion items Live Tracking, Alerts and Calls. Two logins: Owner (lucia@iberiaexpress.es) and Carrier Dispatcher (dispatch@iberiaexpress.es, Marcos Vidal: no Payments, no bank account, can't change the office team).
 >
 > | Route | What it is |
 > |---|---|
@@ -62,6 +62,7 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 > | `/portal/carrier/calls`, `/calls/:id` | Calls with EXTRIA and with own drivers, recorded, summary, transcript, Call Back. Carriers never call customers |
 > | `/portal/carrier/fleet`, `/fleet/van/new`, `/fleet/van/:id` | Vans list; Add a van in 3 steps (details → papers, AI reads expiry → check and add); van page (Overview, Trips, Vehicle Papers) |
 > | `/portal/carrier/team`, `/team/driver/new`, `/team/driver/:id`, `/team/member/:id` | Drivers & Team: Drivers (own app login, setup progress, ratings, Call) and Office team (owner and dispatchers). Add a driver in 3 steps (details → SMS invite → driver finishes in the app). Team member page shows what the login can do; owner can resend the invite or turn the login off |
+> | `/portal/carrier/branding`, `/branding/apply`, `/branding/apps/:id`, `/branding/statements/:id` | Branding Partner (owner only, Module 21): Overview (how it works, rules, earnings calculator: vans × km per month × €0.04), My Applications, Branded Vans, Statements. Apply in 3 steps (choose vans + km → estimate and agree → sent). Application page: Applied → Approved → Wrap booked (appointment, send 4 photos) → Photos sent → Branded, or Declined with the reason (Apply Again). Statement page: per-van km, Dispute, EXTRIA's answer. Van page has Apply for EXTRIA Branding |
 > | `/portal/carrier/payments`, `/payments/:id` | Owner only. Payouts, Extras & Disputes, Branding Bonus; payout page with Pay me now (3%) or Wait, no fee when the customer already paid, On Hold reply, History |
 > | `/portal/carrier/report` | Report Card: score, what makes it, Branding Partner (kilometres and bonus statement), customer ratings with the driver on each trip |
 > | `/portal/carrier/account` | Company, documents (upload new, AI reads expiry), bank account change (owner only; phone code, then EXTRIA approval), password |

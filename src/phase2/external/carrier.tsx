@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router"
 import {
   AlertTriangle, BadgeCheck, Bell, Camera, Check, CheckCircle2, ChevronDown, Clock, FileText, Landmark, LogOut, MapPin,
-  Mic, MicOff, MessageSquare, LayoutDashboard, Users, Container, ChevronRight, ShieldCheck, Package, PhoneCall, Award, Building2, Search, Smartphone, Pause, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Play, Plus, Send, Star, Truck, Upload, UserPlus, Wallet,
+  Mic, MicOff, Sparkles, MessageSquare, LayoutDashboard, Users, Container, ChevronRight, ShieldCheck, Package, PhoneCall, Award, Building2, Search, Smartphone, Pause, Phone, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Play, Plus, Send, Star, Truck, Upload, UserPlus, Wallet,
 } from "lucide-react"
 import Text from "@/components/ui/Text"
 import { notify as toast } from "@/components/ui/Toaster"
@@ -16,6 +16,7 @@ import cn from "@/utils/cn"
 import {
   FEE, carrierStore, eur, feeOf, notify, now, updateJob, updatePayout, useCarrier,
   type Call, type Job, type Payout, type Site,
+  type BrandApp, type BrandStatus, updateBrandApp,
 } from "@/phase2/external/carrierStore"
 
 const BASE = "/portal/carrier"
@@ -232,6 +233,7 @@ const NAV: { label: string; items: { to: string; text: string; icon: typeof Truc
   { label: "Fleet & Team", items: [
     { to: "/fleet", text: "Vans", icon: Container },
     { to: "/team", text: "Drivers & Team", icon: Users },
+    { to: "/branding", text: "Branding Partner", icon: Sparkles, owner: true },
   ] },
   { label: "Money & Account", items: [
     { to: "/payments", text: "Payments", icon: Wallet, owner: true },
@@ -278,6 +280,7 @@ export function CarrierLayout() {
     "/alerts": carrierAlerts(s).length,
     "/payments": s.payouts.filter((p) => ["Choose how to be paid", "Upload your invoice", "On Hold"].includes(p.status)).length,
     "/calls": s.calls.filter((c) => c.dir === "Missed").length,
+    "/branding": s.brandApps.filter((b) => b.status === "Wrap booked").length,
   }
   const close = () => { setBell(false); setMenu(false) }
   return (
@@ -368,7 +371,7 @@ export function CarrierLayout() {
           </div>
         </header>
         <main className="extria-content bg-canvas" onClick={() => { if (bell || menu) close() }}>
-          {s.me !== "Owner" && current.to === "/payments" ? <Navigate to={BASE} replace /> : <Outlet />}
+          {s.me !== "Owner" && (current.to === "/payments" || current.to === "/branding") ? <Navigate to={BASE} replace /> : <Outlet />}
           <CallBar />
         </main>
       </div>
@@ -624,6 +627,7 @@ function carrierAlerts(s: ReturnType<typeof carrierStore.get>): Alert[] {
     if (p.status === "Choose how to be paid") out.push({ id: "c-" + p.id, kind: "Payments", level: "warning", title: `Choose how to be paid for ${p.ref}`, text: `${eur(p.amount)} · Pay me now or Wait`, action: "Choose", link: `${BASE}/payments/${p.id}` })
     if (p.status === "Upload your invoice") out.push({ id: "i-" + p.id, kind: "Payments", level: "warning", title: `Upload your invoice for ${p.ref}`, text: `${eur(p.amount)}${p.customerPaid ? " · the customer already paid, so no fee" : ""}`, action: "Upload", link: `${BASE}/payments/${p.id}` })
   })
+  if (s.me === "Owner") s.brandApps.filter((b) => b.status === "Wrap booked").forEach((b) => out.push({ id: "w-" + b.id, kind: "Fleet", level: "info", title: `Branding for ${b.plate}: wrap on ${b.wrap?.date}`, text: "After the wrap, send 4 photos so EXTRIA can confirm.", action: "Open", link: `${BASE}/branding/apps/${b.id}` }))
   s.vans.filter((v) => v.papers === "Expiring Soon" || v.papers === "Expired").forEach((v) => out.push({ id: "v-" + v.plate, kind: "Fleet", level: "warning", title: `Van ${v.plate}: papers ${v.papers === "Expired" ? "expired" : "expire " + v.expiry}`, text: "After that date the van can’t get new jobs. Upload the new papers.", action: "Open Van", link: `${BASE}/fleet/van/${slug(v.plate)}` }))
   s.drivers.filter((d) => d.account !== "Active").forEach((d) => out.push({ id: "t-" + d.name, kind: "Team", level: "info", title: `${d.name} hasn’t finished the driver app setup`, text: "They can’t get jobs until the ID check is done.", action: "Open Driver", link: `${BASE}/team/driver/${slug(d.name)}` }))
   s.logins.filter((l) => l.status === "Invited").forEach((l) => out.push({ id: "l-" + l.email, kind: "Team", level: "info", title: `${l.name} hasn’t accepted the invitation`, text: l.email, action: "Open", link: `${BASE}/team/member/${slug(l.email)}` }))
@@ -1297,6 +1301,7 @@ export function CarrierPayments() {
       )}
       {tab === "Branding Bonus" && (
         <div className="flex flex-col gap-4">
+          <div className="flex justify-end"><Btn kind="outline" onClick={() => go(`${BASE}/branding`)}>Open Branding Partner</Btn></div>
           <AIBox title="EXTRIA branding">Vans with EXTRIA branding earn €0.04 for every kilometre driven, paid every month. 2 of your vans are branded.</AIBox>
           <DataTable head={["Month", "Branded vans", "Kilometres", "Rate", "Bonus", "Status"]}>
             {branding.map((b) => <Row key={b.month}><Td className="font-semibold text-heading">{b.month}</Td><Td>{b.vans}</Td><Td>{b.km.toLocaleString()}</Td><Td>{b.rate}</Td><Td className="font-semibold">{eur(b.bonus)}</Td><Td><Status value={b.status} /></Td></Row>)}
@@ -1893,7 +1898,12 @@ function FleetItemPage() {
     return (
       <DetailShell backLabel="Vans" onBack={() => go(`${BASE}/fleet`)} crumb={van.plate} status={<Status value={van.papers} />}
         tabs={[["overview", "Overview"], ["trips", `Trips (${trips.length})`], ["papers", "Vehicle Papers"]]} tab={tab} setTab={setTab}
-        actions={<Btn kind="outline" icon={<Upload size={14} />} onClick={uploadNew}>Upload New Papers</Btn>}
+        actions={<>
+          {s.me === "Owner" && !van.branded && (() => { const app = s.brandApps.find((b) => b.plate === van.plate && b.status !== "Declined"); return app
+            ? <Btn kind="outline" onClick={() => go(`${BASE}/branding/apps/${app.id}`)}>Branding: {app.status}</Btn>
+            : <Btn kind="outline" icon={<Sparkles size={14} />} onClick={() => go(`${BASE}/branding/apply?van=${slug(van.plate)}`)}>Apply for EXTRIA Branding</Btn> })()}
+          <Btn kind="outline" icon={<Upload size={14} />} onClick={uploadNew}>Upload New Papers</Btn>
+        </>}
         header={
           <div className="flex items-center gap-5">
             <div className="grid size-16 place-items-center rounded-2xl bg-brand-light text-brand"><Truck size={30} /></div>
@@ -1985,6 +1995,358 @@ function FleetItemPage() {
   )
 }
 
+/* ============================== Branding Partner ============================== */
+const BRAND_RATE = 0.04
+const BRAND_STEPS = ["Applied", "Approved", "Wrap booked", "Photos sent", "Branded"]
+const kmGuess = (type: string) => (type === "Box truck" ? 7000 : type === "Van" ? 6500 : 9000)
+const eur2 = (n: number) => "€" + n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** Earnings calculator: vans × kilometres per van per month × €0.04. */
+function BrandCalculator({ vans: v0 = 2, km: k0 = 9000 }: { vans?: number; km?: number }) {
+  const [vans, setVans] = useState(v0)
+  const [km, setKm] = useState(k0)
+  const month = vans * km * BRAND_RATE
+  return (
+    <div className="rounded-2xl border border-border bg-white p-5">
+      <Text className="text-sm font-bold text-heading">How much could you earn?</Text>
+      <Text className="mt-0.5 text-xs text-muted">Move the sliders. This is an estimate; you are paid for the real GPS kilometres.</Text>
+      <div className="mt-5 flex flex-col gap-5">
+        <div>
+          <div className="mb-2 flex justify-between text-sm"><span className="font-semibold text-heading">Vans with EXTRIA branding</span><b className="text-brand">{vans}</b></div>
+          <input aria-label="Number of vans" type="range" min={1} max={20} value={vans} onChange={(e) => setVans(+e.target.value)} className="w-full accent-[#315BEA]" />
+        </div>
+        <div>
+          <div className="mb-2 flex justify-between text-sm"><span className="font-semibold text-heading">Kilometres per van, per month</span><b className="text-brand">{km.toLocaleString()} km</b></div>
+          <input aria-label="Kilometres per month" type="range" min={1000} max={20000} step={500} value={km} onChange={(e) => setKm(+e.target.value)} className="w-full accent-[#315BEA]" />
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-shade-eff6ff p-4 text-center"><Text className="text-2xl font-extrabold text-brand">{eur2(month)}</Text><Text className="text-xs font-semibold text-muted">per month</Text></div>
+        <div className="rounded-xl bg-success-bg p-4 text-center"><Text className="text-2xl font-extrabold text-shade-15803d">{eur2(month * 12)}</Text><Text className="text-xs font-semibold text-muted">per year</Text></div>
+      </div>
+      <Text className="mt-3 text-center text-xs text-muted">{vans} {vans === 1 ? "van" : "vans"} × {km.toLocaleString()} km × €0.04</Text>
+    </div>
+  )
+}
+
+function BrandSteps({ status }: { status: BrandStatus }) {
+  const at = status === "Declined" ? 1 : BRAND_STEPS.indexOf(status)
+  return (
+    <div className="grid grid-cols-5 gap-2">
+      {BRAND_STEPS.map((st, i) => (
+        <div key={st}>
+          <div className={cn("h-1.5 rounded-full", status === "Declined" && i === 1 ? "bg-danger" : i < at || status === "Branded" ? "bg-success" : i === at ? "bg-brand" : "bg-neutral-bg")} />
+          <Text className={cn("mt-1.5 text-xs font-semibold", i <= at ? "text-heading" : "text-shade-9ca3af")}>{status === "Declined" && i === 1 ? "Declined" : st}</Text>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function CarrierBranding() {
+  const go = useNavigate()
+  const s = useCarrier()
+  const [tab, setTab] = useState<"Overview" | "My Applications" | "Branded Vans" | "Statements">("Overview")
+  const branded = s.vans.filter((v) => v.branded)
+  const open = s.brandApps.filter((b) => b.status !== "Branded")
+  const latest = s.brandStatements[0]
+  const kmOf = (plate: string) => latest?.vans.find(([p]) => p === plate)?.[1] || 0
+  return (
+    <PortalPage title="Branding partner" sub="Put EXTRIA branding on your vans and earn €0.04 for every kilometre they drive. Paid every month with a statement."
+      right={<Btn icon={<Plus size={14} />} onClick={() => go(`${BASE}/branding/apply`)}>Apply for Branding</Btn>}>
+      <div className="grid grid-cols-4 gap-4">
+        <Stat label="Branded vans" value={branded.length} sub={`of ${s.vans.length} vans`} onClick={() => setTab("Branded Vans")} />
+        <Stat label="Applications in progress" value={open.filter((b) => b.status !== "Declined").length} sub={open.some((b) => b.status === "Wrap booked") ? "Upload photos after the wrap" : "Waiting for EXTRIA"} subColor={open.some((b) => b.status === "Wrap booked") ? "#D97706" : undefined} onClick={() => setTab("My Applications")} />
+        <Stat label={`Bonus · ${latest?.month.split(" ")[0] || "—"}`} value={latest ? eur2(latest.bonus) : "—"} sub={latest ? `${latest.vans.reduce((a, [, k]) => a + k, 0).toLocaleString()} GPS km` : ""} onClick={() => setTab("Statements")} />
+        <Stat label="Bonus this year" value={eur2(s.brandStatements.reduce((a, st) => a + st.bonus, 0))} sub="Sep – Nov statements" subColor="var(--color-success)" onClick={() => setTab("Statements")} />
+      </div>
+      <Toolbar><Chips options={["Overview", "My Applications", "Branded Vans", "Statements"] as const} value={tab} onChange={setTab} counts={{ "My Applications": s.brandApps.filter((b) => b.status !== "Branded").length, "Branded Vans": branded.length, Statements: s.brandStatements.length }} /></Toolbar>
+
+      {tab === "Overview" && (
+        <div className="grid grid-cols-3 gap-5">
+          <div className="col-span-2 flex flex-col gap-5">
+            <Panel title="How it works">
+              <div className="grid grid-cols-4 gap-3">
+                {([[FileText, "1. Apply", "Choose the vans you want to brand."], [ShieldCheck, "2. EXTRIA approves", "We check the van and your report card."], [Truck, "3. Van is wrapped", "We book the wrap with you. You send photos after."], [Wallet, "4. Earn per km", "€0.04 for every GPS kilometre, paid monthly."]] as const).map(([Icon, t, d]) => (
+                  <div key={t} className="rounded-xl bg-surface p-4">
+                    <div className="grid size-10 place-items-center rounded-lg bg-white text-brand"><Icon size={18} /></div>
+                    <Text className="mt-3 text-sm font-bold text-heading">{t}</Text>
+                    <Text className="mt-1 text-xs leading-relaxed text-muted">{d}</Text>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+            <Panel title="The rules">
+              {[["€0.04 for every kilometre", "Counted only while the van carries the EXTRIA branding."], ["Kilometres come from GPS", "From the driver app on each trip. You see them per van every month."], ["Paid every month", "You get a statement at the start of the month, then the bonus is paid to your bank account."], ["You can dispute a statement", "If the kilometres look wrong, tell us why. EXTRIA checks and adjusts it."], ["Keep the branding clean and visible", "EXTRIA may ask for new photos at any time."]].map(([t, d]) => (
+                <div key={t} className="flex gap-3 border-b border-neutral-bg py-3 last:border-0"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-success" /><div><Text className="text-sm font-semibold text-heading">{t}</Text><Text className="text-xs text-muted">{d}</Text></div></div>
+              ))}
+            </Panel>
+          </div>
+          <div className="flex flex-col gap-5">
+            <BrandCalculator vans={Math.max(1, s.vans.length - branded.length)} km={9000} />
+            <Btn className="h-11 justify-center" icon={<Plus size={14} />} onClick={() => go(`${BASE}/branding/apply`)}>Apply for Branding</Btn>
+          </div>
+        </div>
+      )}
+
+      {tab === "My Applications" && (
+        <DataTable head={["Van", "Applied", "Estimate per month", "Wrap appointment", "Status", ""]} isEmpty={s.brandApps.length === 0} empty="No applications yet.">
+          {s.brandApps.map((b) => (
+            <Row key={b.id} onClick={() => go(`${BASE}/branding/apps/${b.id}`)}>
+              <Td><div className="flex items-center gap-3"><div className="grid size-9 place-items-center rounded-lg bg-purple-bg text-purple"><Truck size={16} /></div><b className="text-heading">{b.plate}</b></div></Td>
+              <Td>{b.applied}</Td><Td>{eur2(b.kmMonth * BRAND_RATE)}</Td><Td>{b.wrap?.date || "—"}</Td><Td><Status value={b.status} /></Td>
+              <Td>{b.status === "Wrap booked" && <Btn kind="soft" icon={<Camera size={14} />}>Send Photos</Btn>}</Td>
+            </Row>
+          ))}
+        </DataTable>
+      )}
+
+      {tab === "Branded Vans" && (
+        <DataTable head={["Van", "Type", "Branded since", `GPS km · ${latest?.month || ""}`, "Bonus", "Now"]} isEmpty={branded.length === 0} empty="No branded vans yet.">
+          {branded.map((v) => (
+            <Row key={v.plate} onClick={() => go(`${BASE}/fleet/van/${slug(v.plate)}`)}>
+              <Td><div className="flex items-center gap-3"><div className="grid size-9 place-items-center rounded-lg bg-purple-bg text-purple"><Truck size={16} /></div><b className="text-heading">{v.plate}</b></div></Td>
+              <Td>{v.type}</Td><Td>{s.brandApps.find((b) => b.plate === v.plate)?.history.slice(-1)[0]?.when || "—"}</Td><Td>{kmOf(v.plate).toLocaleString()}</Td><Td className="font-semibold">{eur2(kmOf(v.plate) * BRAND_RATE)}</Td><Td><Status value={v.status} /></Td>
+            </Row>
+          ))}
+        </DataTable>
+      )}
+
+      {tab === "Statements" && (
+        <DataTable head={["Month", "Branded vans", "GPS kilometres", "Rate", "Bonus", "Status"]}>
+          {s.brandStatements.map((st) => (
+            <Row key={st.id} onClick={() => go(`${BASE}/branding/statements/${st.id}`)}>
+              <Td className="font-semibold text-heading">{st.month}</Td><Td>{st.vans.length}</Td><Td>{st.vans.reduce((a, [, k]) => a + k, 0).toLocaleString()}</Td><Td>€0.04 / km</Td><Td className="font-semibold">{eur2(st.bonus)}</Td><Td><Status value={st.status} /></Td>
+            </Row>
+          ))}
+        </DataTable>
+      )}
+    </PortalPage>
+  )
+}
+
+/* ----- Apply: 3 clear steps ----- */
+export function CarrierBrandApply() {
+  const go = useNavigate()
+  const loc = useLocation()
+  const s = useCarrier()
+  const pre = new URLSearchParams(loc.search).get("van")
+  const busy = (plate: string) => s.brandApps.some((b) => b.plate === plate && b.status !== "Declined")
+  const can = s.vans.filter((v) => !v.branded && !busy(v.plate))
+  const [step, setStep] = useState(1)
+  const [pick, setPick] = useState<Record<string, number>>(() => {
+    const v = can.find((x) => slug(x.plate) === pre)
+    return v ? { [v.plate]: kmGuess(v.type) } : {}
+  })
+  const [agree, setAgree] = useState(false)
+  const chosen = Object.entries(pick)
+  const total = chosen.reduce((a, [, km]) => a + km * BRAND_RATE, 0)
+  const send = () => {
+    const apps: BrandApp[] = chosen.map(([plate, km], i) => ({ id: "b" + Date.now() + i, plate, kmMonth: km, status: "Applied", applied: "Today", photos: 0, history: [{ when: `Today ${now()}`, text: "You applied for EXTRIA branding" }] }))
+    carrierStore.set((x) => ({ ...x, brandApps: [...apps, ...x.brandApps] }))
+    notify(`Branding application sent for ${chosen.map(([p]) => p).join(", ")}`, `${BASE}/branding`)
+    setStep(3)
+  }
+  return (
+    <PortalPage title="Apply for EXTRIA branding" sub="Three short steps. EXTRIA usually answers within 2 working days." right={<Btn kind="outline" onClick={() => go(`${BASE}/branding`)}>{step === 3 ? "Close" : "Cancel"}</Btn>}>
+      <StepBar steps={["Choose your vans", "Check your estimate", "Application sent"]} at={step} />
+      <div className="grid grid-cols-3 gap-5">
+        <div className="col-span-2 rounded-2xl bg-white p-6 preserve-2">
+          {step === 1 && (
+            <div className="flex flex-col gap-3">
+              <SubTitle>Which vans do you want to brand?</SubTitle>
+              <Text className="-mt-1 mb-1 text-sm text-muted">Tick each van and tell us roughly how many kilometres it drives in a month.</Text>
+              {can.length === 0 && <Text className="rounded-xl bg-surface p-4 text-sm text-muted">All your vans are already branded or have an application open. <button className="font-semibold text-brand" onClick={() => go(`${BASE}/fleet/van/new`)}>Add a van</button></Text>}
+              {can.map((v) => {
+                const on = v.plate in pick
+                const papersOk = v.papers === "Valid" || v.papers === "Expiring Soon"
+                return (
+                  <div key={v.plate} className={cn("flex items-center gap-4 rounded-xl border p-4", on ? "border-brand bg-shade-f8faff" : "border-border", !papersOk && "opacity-60")}>
+                    <input type="checkbox" aria-label={`Brand ${v.plate}`} disabled={!papersOk} checked={on} onChange={() => setPick((p) => { const n = { ...p }; if (on) delete n[v.plate]; else n[v.plate] = kmGuess(v.type); return n })} />
+                    <div className="grid size-10 place-items-center rounded-lg bg-brand-light text-brand"><Truck size={18} /></div>
+                    <div className="flex-1"><Text className="text-sm font-bold text-heading">{v.plate}</Text><Text className="text-xs text-muted">{v.type} · {papersOk ? `papers ${v.papers.toLowerCase()}` : "papers must be valid first"}</Text></div>
+                    {on && (
+                      <div className="flex items-center gap-2">
+                        <input aria-label={`Kilometres per month for ${v.plate}`} className={inputCls + " w-28 text-right"} type="number" min={0} step={500} value={pick[v.plate]} onChange={(e) => setPick({ ...pick, [v.plate]: Math.max(0, +e.target.value) })} />
+                        <Text className="text-xs text-muted">km / month</Text>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          {step === 2 && (
+            <div className="flex flex-col gap-5">
+              <SubTitle right={<Btn kind="ghost" onClick={() => setStep(1)}>Change</Btn>}>Your estimate</SubTitle>
+              <DataTable head={["Van", "Kilometres per month", "Rate", "Estimate per month"]}>
+                {chosen.map(([p, km]) => <Row key={p}><Td className="font-bold text-heading">{p}</Td><Td>{km.toLocaleString()}</Td><Td>€0.04</Td><Td className="font-semibold">{eur2(km * BRAND_RATE)}</Td></Row>)}
+              </DataTable>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-shade-eff6ff p-4 text-center"><Text className="text-2xl font-extrabold text-brand">{eur2(total)}</Text><Text className="text-xs font-semibold text-muted">estimated per month</Text></div>
+                <div className="rounded-xl bg-success-bg p-4 text-center"><Text className="text-2xl font-extrabold text-shade-15803d">{eur2(total * 12)}</Text><Text className="text-xs font-semibold text-muted">estimated per year</Text></div>
+              </div>
+              <label className="flex items-start gap-3 rounded-xl border border-border p-4 text-sm text-body">
+                <input type="checkbox" className="mt-0.5" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+                <span>I agree to the Branding Partner rules: €0.04 per GPS kilometre while the van is branded, monthly statements, and keeping the branding clean and visible.</span>
+              </label>
+            </div>
+          )}
+          {step === 3 && (
+            <div className="flex flex-col items-start gap-4">
+              <div className="flex w-full items-center gap-3 rounded-xl bg-success-bg px-4 py-3 text-sm font-semibold text-shade-15803d"><CheckCircle2 size={18} /> Application sent for {chosen.map(([p]) => p).join(", ")}.</div>
+              <SubTitle>What happens next</SubTitle>
+              {[["EXTRIA checks your application", "Usually within 2 working days. We look at the van and your report card."], ["We book the wrap with you", "You get the date and place by notification and email."], ["Send photos after the wrap", "Front, back and both sides, from My Applications."], ["Start earning", "Once EXTRIA confirms the photos, kilometres count from that day."]].map(([t, d], i) => (
+                <div key={t} className="flex gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-light text-xs font-bold text-brand">{i + 1}</span><div><Text className="text-sm font-semibold text-heading">{t}</Text><Text className="text-xs text-muted">{d}</Text></div></div>
+              ))}
+            </div>
+          )}
+          <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
+            {step === 2 ? <Btn kind="outline" onClick={() => setStep(1)}>Back</Btn> : <span />}
+            {step === 1 && <Btn disabled={chosen.length === 0 || chosen.some(([, km]) => km <= 0)} onClick={() => setStep(2)}>Continue</Btn>}
+            {step === 2 && <Btn icon={<Send size={14} />} disabled={!agree} onClick={send}>Send Application</Btn>}
+            {step === 3 && <Btn onClick={() => go(`${BASE}/branding`)}>Go to Branding Partner</Btn>}
+          </div>
+        </div>
+        <div className="flex flex-col gap-4">
+          <BrandCalculator vans={Math.max(1, chosen.length)} km={chosen[0]?.[1] || 9000} />
+        </div>
+      </div>
+    </PortalPage>
+  )
+}
+
+/* ----- One application ----- */
+export function CarrierBrandApp() {
+  const { id } = useParams()
+  const go = useNavigate()
+  const s = useCarrier()
+  const [tab, setTab] = useState("overview")
+  const [shots, setShots] = useState<string[]>([])
+  const [toast, show] = useToast()
+  const b = s.brandApps.find((x) => x.id === id)
+  if (!b) return <PortalPage title="Not found"><Btn className="w-fit" onClick={() => go(`${BASE}/branding`)}>Back to Branding Partner</Btn></PortalPage>
+  const van = s.vans.find((v) => v.plate === b.plate)
+  const SIDES = ["Front", "Back", "Left side", "Right side"]
+  return (
+    <DetailShell backLabel="Branding Partner" onBack={() => go(`${BASE}/branding`)} crumb={`Application · ${b.plate}`} status={<Status value={b.status} />}
+      tabs={[["overview", "Overview"], ["history", `History (${b.history.length})`]]} tab={tab} setTab={setTab}
+      actions={<Btn kind="outline" icon={<Phone size={14} />} onClick={() => callExtria("About my branding application", b.plate)}>Call EXTRIA</Btn>}
+      header={
+        <div className="flex items-center gap-5">
+          <div className="grid size-16 place-items-center rounded-2xl bg-purple-bg text-purple"><Truck size={28} /></div>
+          <div className="flex-1"><Text as="h2" className="text-xl font-bold text-heading">EXTRIA branding for {b.plate}</Text><Text className="mt-1 text-sm text-muted">{van ? `${van.type} · ${van.capacity}` : ""} · applied {b.applied}</Text></div>
+          {[[`${b.kmMonth.toLocaleString()} km`, "Per month (your estimate)"], [eur2(b.kmMonth * BRAND_RATE), "Estimate per month"], [b.wrap?.date || "—", "Wrap appointment"]].map(([v, k]) => (
+            <div key={k} className="rounded-xl bg-shade-eff6ff px-5 py-3 text-center"><Text className="text-lg font-extrabold text-brand">{v}</Text><Text className="text-xs font-semibold text-muted">{k}</Text></div>
+          ))}
+        </div>
+      }>
+      {tab === "overview" && (
+        <div className="flex flex-col gap-5">
+          <BrandSteps status={b.status} />
+          {b.status === "Applied" && <div className="flex items-start gap-3 rounded-2xl bg-brand-light p-5 text-sm text-heading"><Clock size={18} className="mt-0.5 shrink-0 text-brand" /><span><b>Waiting for EXTRIA.</b> We check the van and your report card, usually within 2 working days. You get a notification when we answer.</span></div>}
+          {b.status === "Approved" && <div className="flex items-start gap-3 rounded-2xl bg-success-bg p-5 text-sm text-heading"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-success" /><span><b>Approved.</b> EXTRIA is booking the wrap appointment and will send you the date and place.</span></div>}
+          {b.status === "Declined" && (
+            <div className="flex items-start gap-3 rounded-2xl bg-danger-bg p-5 text-sm text-heading">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-danger" />
+              <div className="flex-1"><b>Declined.</b> {b.reason}<div className="mt-3"><Btn onClick={() => go(`${BASE}/branding/apply?van=${slug(b.plate)}`)}>Apply Again</Btn></div></div>
+            </div>
+          )}
+          {b.status === "Wrap booked" && (
+            <div className="grid grid-cols-3 gap-5">
+              <Panel title="Wrap appointment" className="border border-border shadow-none!">
+                <KV cols={1} items={[["When", b.wrap?.date], ["Where", b.wrap?.place], ["Bring", "The van, clean, with the key"]]} />
+              </Panel>
+              <Panel title="After the wrap: send 4 photos" className="col-span-2 border border-border shadow-none!">
+                <Text className="mb-3 text-sm text-muted">Take one clear photo of each side so EXTRIA can confirm the branding.</Text>
+                <div className="grid grid-cols-4 gap-3">
+                  {SIDES.map((sd) => {
+                    const done = shots.includes(sd)
+                    return (
+                      <button key={sd} onClick={() => setShots(done ? shots : [...shots, sd])} className={cn("flex h-28 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm font-semibold", done ? "border-shade-a7f3d0 bg-shade-ecfdf5 text-success" : "border-border bg-surface text-muted hover:border-brand")}>
+                        {done ? <CheckCircle2 size={22} /> : <Camera size={22} />}{sd}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-4 flex justify-end">
+                  <Btn icon={<Send size={14} />} disabled={shots.length < 4} onClick={() => { updateBrandApp(b.id, { status: "Photos sent", photos: 4 }, "You sent 4 photos of the branded van"); show("Photos sent. EXTRIA will check and confirm.") }}>Send Photos</Btn>
+                </div>
+              </Panel>
+            </div>
+          )}
+          {b.status === "Photos sent" && <div className="flex items-start gap-3 rounded-2xl bg-brand-light p-5 text-sm text-heading"><Clock size={18} className="mt-0.5 shrink-0 text-brand" /><span><b>Photos sent.</b> EXTRIA is checking them. When they confirm, the van becomes Branded and kilometres count from that day.</span></div>}
+          {b.status === "Branded" && (
+            <div className="flex items-center gap-4 rounded-2xl bg-success-bg p-5">
+              <BadgeCheck size={26} className="text-success" />
+              <div className="flex-1"><Text className="font-bold text-heading">{b.plate} is an EXTRIA branded van</Text><Text className="text-sm text-body">It earns €0.04 for every GPS kilometre. See the monthly statements.</Text></div>
+              <Btn kind="outline" onClick={() => go(`${BASE}/branding`)}>See Statements</Btn>
+            </div>
+          )}
+        </div>
+      )}
+      {tab === "history" && <Panel className="border border-border shadow-none!"><Timeline items={[...b.history].reverse()} /></Panel>}
+      {toast}
+    </DetailShell>
+  )
+}
+
+/* ----- One monthly statement (with dispute) ----- */
+export function CarrierBrandStatement() {
+  const { id } = useParams()
+  const go = useNavigate()
+  const s = useCarrier()
+  const [tab, setTab] = useState("overview")
+  const [open, setOpen] = useState(false)
+  const [why, setWhy] = useState("")
+  const [toast, show] = useToast()
+  const st = s.brandStatements.find((x) => x.id === id)
+  if (!st) return <PortalPage title="Not found"><Btn className="w-fit" onClick={() => go(`${BASE}/branding`)}>Back to Branding Partner</Btn></PortalPage>
+  const km = st.vans.reduce((a, [, k]) => a + k, 0)
+  return (
+    <DetailShell backLabel="Branding Partner" onBack={() => go(`${BASE}/branding`)} crumb={`Statement · ${st.month}`} status={<Status value={st.status} />}
+      tabs={[["overview", "Overview"], ["history", `History (${st.history.length})`]]} tab={tab} setTab={setTab}
+      actions={<>
+        <Btn kind="outline" icon={<FileText size={14} />} onClick={() => show("Statement downloaded (PDF)")}>Download PDF</Btn>
+        {st.status !== "Disputed" && st.status !== "Adjusted" && <Btn kind="danger" onClick={() => setOpen(true)}>Dispute</Btn>}
+      </>}
+      header={
+        <div className="flex items-center gap-5">
+          <div className="grid size-16 place-items-center rounded-2xl bg-purple-bg text-purple"><FileText size={28} /></div>
+          <div className="flex-1"><Text as="h2" className="text-xl font-bold text-heading">Branding bonus · {st.month}</Text><Text className="mt-1 text-sm text-muted">Kilometres from GPS in the driver app, only while vans were branded.</Text></div>
+          {[[km.toLocaleString() + " km", "GPS kilometres"], ["€0.04 / km", "Rate"], [eur2(st.bonus), "Bonus"]].map(([v, k]) => (
+            <div key={k} className="rounded-xl bg-shade-eff6ff px-5 py-3 text-center"><Text className="text-lg font-extrabold text-brand">{v}</Text><Text className="text-xs font-semibold text-muted">{k}</Text></div>
+          ))}
+        </div>
+      }>
+      {tab === "overview" && (
+        <div className="flex flex-col gap-5">
+          <DataTable head={["Van", "GPS kilometres", "Rate", "Bonus"]}>
+            {st.vans.map(([p, k]) => <Row key={p}><Td className="font-bold text-heading">{p}</Td><Td>{k.toLocaleString()}</Td><Td>€0.04</Td><Td className="font-semibold">{eur2(k * BRAND_RATE)}</Td></Row>)}
+          </DataTable>
+          {st.dispute && (
+            <div className="grid grid-cols-2 gap-5">
+              <Panel title="Your dispute" className="border border-border shadow-none!"><Text className="text-sm text-body">{st.dispute}</Text></Panel>
+              <Panel title="EXTRIA’s answer" className="border border-border shadow-none!"><Text className="text-sm text-body">{st.answer || "EXTRIA is checking. You get a notification when it is answered."}</Text></Panel>
+            </div>
+          )}
+        </div>
+      )}
+      {tab === "history" && <Panel className="border border-border shadow-none!"><Timeline items={[...st.history].reverse()} /></Panel>}
+      {open && (
+        <Modal title="Dispute this statement" sub="Tell EXTRIA what looks wrong. They check it against the GPS and driver app trips." onClose={() => setOpen(false)}
+          footer={<><Btn kind="outline" onClick={() => setOpen(false)}>Cancel</Btn><Btn kind="danger" disabled={!why.trim()} onClick={() => {
+            carrierStore.set((x) => ({ ...x, brandStatements: x.brandStatements.map((y) => (y.id === st.id ? { ...y, status: "Disputed", dispute: why.trim(), history: [...y.history, { when: `Today ${now()}`, text: `You disputed: ${why.trim()}` }] } : y)) }))
+            setOpen(false); setWhy(""); show("Sent to EXTRIA. They will check and answer.")
+          }}>Send Dispute</Btn></>}>
+          <textarea value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: GPS was off on one van for two days." className="h-28 w-full rounded-xl border border-border p-3 text-sm outline-none focus:border-brand" />
+        </Modal>
+      )}
+      {toast}
+    </DetailShell>
+  )
+}
+
 /* ============================== Report card ============================== */
 export function CarrierReport() {
   const go = useNavigate()
@@ -2009,7 +2371,7 @@ export function CarrierReport() {
         </Panel>
         <AIBox title="How to improve">{expiring.length ? `Renew the papers for van ${expiring[0].plate} before ${expiring[0].expiry}, and r` : "R"}eply to offers within 30 minutes — fast replies count for 15% of your score. Ask drivers to call ahead before arrival: it was the only comment in your last ratings.</AIBox>
       </div>
-      <Panel title="Branding Partner" right={s.me === "Owner" ? <Btn kind="ghost" onClick={() => go(`${BASE}/payments`)}>See Bonus Payments</Btn> : undefined}>
+      <Panel title="Branding Partner" right={s.me === "Owner" ? <Btn kind="ghost" onClick={() => go(`${BASE}/branding`)}>Open Branding Partner</Btn> : undefined}>
         <div className="grid grid-cols-4 gap-4">
           {[["2", "Vans with EXTRIA branding"], ["18,420 km", "Eligible kilometres in November"], ["€0.04 / km", "Bonus rate"], ["€736.80", "November bonus statement"]].map(([v, k]) => (
             <div key={k} className="rounded-xl bg-surface p-4"><Text className="text-xl font-extrabold text-heading">{v}</Text><Text className="mt-1 text-xs text-muted">{k}</Text></div>
